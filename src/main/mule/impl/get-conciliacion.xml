@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:vm="http://www.mulesoft.org/schema/mule/vm" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:db="http://www.mulesoft.org/schema/mule/db"
+	xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/vm http://www.mulesoft.org/schema/mule/vm/current/mule-vm.xsd">
+	<flow name="get-conciliacionFlow" doc:id="226278c8-7afd-410b-863d-e1d28fcd4447" >
+		<db:select doc:name="Select" doc:id="093f5fde-bc2e-4f4c-8c47-74f67d50df3a" config-ref="Database_Config">
+			<db:sql ><![CDATA[SELECT
+    ce.id_ejecucion,
+    p.codigo AS proveedor,
+    ce.fecha_conciliada,
+    ce.estado,
+    ce.leidos,
+    ce.escritos,
+    ce.rechazados,
+    ce.importe_total,
+    ce.archivo,
+    ce.inicio,
+    ce.fin,
+    TIMESTAMPDIFF(
+        SECOND,
+        ce.inicio,
+        COALESCE(ce.fin, NOW())
+    ) AS duracion_segundos
+FROM conciliacion_ejecucion ce
+INNER JOIN proveedor p
+    ON p.id_proveedor = ce.id_proveedor
+WHERE ce.id_ejecucion = :idEjecucion
+ORDER BY p.codigo;]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	  idEjecucion: attributes.uriParams.idEjecucion
+}]]]></db:input-parameters>
+		</db:select>
+		<ee:transform doc:name="Transform Message" doc:id="4f3564b9-916d-4fc5-8985-3761a8b3e276" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+
+var registros = payload default []
+
+---
+if (isEmpty(registros))
+    {
+        mensaje: "No se encontró la ejecución",
+        idEjecucion: attributes.uriParams.idEjecucion
+    }
+else
+    {
+        idEjecucion: registros[0].id_ejecucion,
+        proveedores: registros map ((registro) -> {
+            proveedor: registro.proveedor,
+            fecha: registro.fecha_conciliada,
+            estado: registro.estado,
+            leidos: registro.leidos,
+            escritos: registro.escritos,
+            rechazados: registro.rechazados,
+            importeTotal: registro.importe_total,
+            archivo: registro.archivo,
+            inicio: registro.inicio,
+            fin: registro.fin,
+            duracionSegundos: registro.duracion_segundos
+        })
+    }]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+	</flow>
+</mule>

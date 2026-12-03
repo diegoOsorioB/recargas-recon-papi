@@ -1,0 +1,10 @@
+%dw 2.0
+
+type auto_226278c8_7afd_410b_863d_e1d28fcd4447_Output_Payload = {
+  proveedores: Array<{    estado: "PENDIENTE" | "COMPLETADA" | "EN_PROCESO" | "FALLIDA",     registrosEscritos: Number,     importeTotal: Number,     archivo?: String,     codigoProveedor: String,     registrosRechazados: Number,     error?: String,     registrosLeidos: Number,     duracionMs: Number,     _?: Any  }>, 
+  estado: "PENDIENTE" | "COMPLETADA" | "EN_PROCESO" | "FALLIDA" | "COMPLETADA_CON_ERRORES", 
+  idEjecucion: String, 
+  fechaConciliada: String, 
+  _?: Any
+}
+

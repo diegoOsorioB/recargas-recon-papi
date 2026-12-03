@@ -1,0 +1,557 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns:vm="http://www.mulesoft.org/schema/mule/vm"
+	xmlns:db="http://www.mulesoft.org/schema/mule/db"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="
+http://www.mulesoft.org/schema/mule/vm http://www.mulesoft.org/schema/mule/vm/current/mule-vm.xsd http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd 
+                          http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd 
+                          http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd">
+
+
+	<flow name="registrar-ejecucion-flow">
+
+		<set-variable variableName="solicitudConciliacion"
+			value="#[payload]" />
+
+		<set-variable variableName="idEjecucion"
+			value="#[payload.idEjecucion]" />
+
+		<set-variable variableName="fechaConciliada"
+			value="#[payload.fecha]" />
+
+		<set-variable variableName="proveedores"
+			value="#[(&#10;            message.payload.proveedores&#10;            default (p('proveedores.activos') splitBy ',')&#10;        ) map ((item) -&gt; upper(trim(item as String)))]" />
+
+		<!-- Registrar cada proveedor -->
+		<foreach collection="#[vars.proveedores]"
+			doc:name="Registrar proveedores">
+
+			<set-variable variableName="proveedorActual"
+				value="#[payload]" />
+
+			<db:select config-ref="Database_Config"
+				doc:name="Consultar proveedor">
+
+				<db:sql><![CDATA[
+                SELECT id_proveedor
+                FROM proveedor
+                WHERE codigo = :codigo
+            ]]></db:sql>
+
+				<db:input-parameters><![CDATA[
+                #[{
+                    codigo: vars.proveedorActual
+                }]
+            ]]></db:input-parameters>
+
+			</db:select>
+
+			<ee:transform doc:name="Obtener ID proveedor">
+				<ee:message>
+					<ee:set-payload><![CDATA[
+%dw 2.0
+import * from dw::Runtime
+output application/java
+---
+if (isEmpty(payload))
+    fail("No existe el proveedor: " ++ vars.proveedorActual)
+else
+    payload[0].id_proveedor
+                ]]></ee:set-payload>
+				</ee:message>
+			</ee:transform>
+
+			<set-variable variableName="idProveedor"
+				value="#[payload]" />
+
+			<db:insert config-ref="Database_Config"
+				doc:name="Registrar en bitácora">
+
+				<db:sql><![CDATA[
+                INSERT INTO conciliacion_ejecucion (
+                    id_ejecucion,
+                    id_proveedor,
+                    fecha_conciliada,
+                    estado,
+                    inicio
+                )
+                VALUES (
+                    :idEjecucion,
+                    :idProveedor,
+                    :fecha,
+                    'EN_PROCESO',
+                    NOW()
+                )
+            ]]></db:sql>
+
+				<db:input-parameters><![CDATA[
+                #[{
+                    idEjecucion: vars.idEjecucion,
+                    idProveedor: vars.idProveedor,
+                    fecha: vars.fechaConciliada as Date
+                }]
+            ]]></db:input-parameters>
+
+			</db:insert>
+
+			<logger level="INFO" doc:name="Proveedor registrado"
+				message="#[output application/json
+            ---
+            {
+                event: 'PROVEEDOR_REGISTRADO',
+                idEjecucion: vars.idEjecucion,
+                proveedor: vars.proveedorActual,
+                estado: 'EN_PROCESO'
+            }]" />
+
+		</foreach>
+
+		<!-- Restaurar solicitud original -->
+		<set-payload value="#[vars.solicitudConciliacion]"
+			doc:name="Restaurar payload" />
+
+	</flow>
+
+	<flow name="consumir-conciliaciones-flow">
+
+		<vm:listener config-ref="VM_Config"
+			queueName="conciliacionQueue" doc:name="Recibir conciliación" />
+
+		<logger level="INFO"
+			message="#[output application/json
+        ---
+        {
+            event: 'CONCILIACION_RECIBIDA',
+            idEjecucion: payload.idEjecucion,
+            fecha: payload.fecha
+        }]" />
+
+		<flow-ref name="conciliacion-flow"
+			doc:name="Procesar conciliación" />
+
+	</flow>
+
+	<flow name="conciliacion-flow">
+		<set-variable variableName="idEjecucion"
+			value="#[message.payload.idEjecucion default uuid()]" />
+
+		<set-variable variableName="fechaConciliada"
+			value="#[message.payload.fecha]" />
+
+		<set-variable variableName="horaGeneracion"
+			value="#[now() >> 'America/Mexico_City' as String {format:'yyyyMMddHHmmss'}]" />
+
+		<set-variable variableName="proveedores"
+			value="#[(&#10;            message.payload.proveedores&#10;            default (p('proveedores.activos') splitBy ',')&#10;        ) map ((item) -&gt; upper(trim(item as String)))]"
+			doc:name="proveedores" />
+		<logger level="INFO" doc:name="Logger1"
+			doc:id="10380425-c641-49df-ac85-b4a91e4a02fa"
+			message="#[{&#10;        proveedores: vars.proveedores,&#10;        tipo: typeOf(vars.proveedores)&#10;    }]" />
+		<foreach collection="#[vars.proveedores]"
+			doc:name="Por cada proveedor">
+
+			<!-- [STUDIO:"Set Variable"]<set-variable value="#[false&#93;" doc:name="Set 
+				Variable" doc:id="1ba32b7d-82c4-4f74-946d-5d333c03707f" variableName="registroCreado" 
+				/> [STUDIO] -->
+			<set-variable variableName="proveedorActual"
+				value="#[payload]" />
+			<set-variable value="#[null]" doc:name="Set Variable"
+				doc:id="474a72f8-a14c-4913-81f8-33dfd1cb90b6"
+				variableName="idProveedor" />
+			<logger level="INFO"
+				message="#['PROCESANDO PROVEEDOR: ' ++ vars.proveedorActual]" />
+			<try>
+				<db:select doc:name="Select"
+					doc:id="86eba7ca-4252-4169-875a-2f0eed8a7394"
+					config-ref="Database_Config">
+					<db:sql><![CDATA[SELECT id_proveedor
+        FROM proveedor
+        WHERE codigo = :codigo]]></db:sql>
+					<db:input-parameters><![CDATA[#[{codigo: vars.proveedorActual}]]]></db:input-parameters>
+				</db:select>
+				<ee:transform doc:name="Transform Message"
+					doc:id="0074a187-ad11-40fc-ba36-ee108e4f7432">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+import * from dw::Runtime
+output application/java
+---
+if (isEmpty(payload))
+    fail("No existe el proveedor: " ++ vars.proveedorActual)
+else
+    payload[0].id_proveedor]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<set-variable value="#[payload]"
+					doc:name="Set Variable"
+					doc:id="149efdd9-1197-403e-9b35-b0119e513bbc"
+					variableName="idProveedor" />
+				<!-- [STUDIO:"Insert"]<db:insert doc:name="Insert" doc:id="58cc955f-406b-49a2-a5fd-f08b06e488b4" 
+					config-ref="Database_Config"> <db:sql ><![CDATA[INSERT INTO conciliacion_ejecucion 
+					( id_ejecucion, id_proveedor, fecha_conciliada, estado, inicio ) VALUES ( 
+					:idEjecucion, :idProveedor, :fecha, 'EN_PROCESO', NOW() )&#93;&#93;></db:sql> 
+					<db:input-parameters ><![CDATA[#[{ idEjecucion: vars.idEjecucion, idProveedor: 
+					vars.idProveedor, fecha: vars.fechaConciliada as Date }&#93;&#93;&#93;></db:input-parameters> 
+					</db:insert> [STUDIO] -->
+				<!-- [STUDIO:"Set Variable"]<set-variable value="#[true&#93;" doc:name="Set 
+					Variable" doc:id="fdd1a7b3-cbec-41c6-8d6c-965618ce7c23" variableName="registroCreado"/> 
+					[STUDIO] -->
+				<http:request
+					config-ref="HTTP_Request_config_transacciones"
+					path="${transacciones.sapi.path}">
+					<http:query-params><![CDATA[#[{
+                        proveedor: vars.proveedorActual,
+                        fecha: vars.fechaConciliada,
+                        page: 1,
+                        pageSize: 1000
+                    }]]]></http:query-params>
+				</http:request>
+
+				<set-variable variableName="respuestaPagina"
+					value="#[payload]" />
+
+				<set-variable variableName="totalPaginas"
+					value="#[(payload.pagination.totalPages default 1) as Number]" doc:name="totalPaginas"/>
+
+				<set-variable variableName="transacciones"
+					value="#[payload.data default []]" />
+
+				<foreach
+					collection="#[if (vars.totalPaginas > 1)
+        (2 to vars.totalPaginas)
+        else []]"
+					doc:name="Recorrer páginas restantes">
+
+					<set-variable variableName="paginaActual"
+						value="#[payload]" />
+
+					<http:request
+						config-ref="HTTP_Request_config_transacciones"
+						path="${transacciones.sapi.path}"
+						doc:name="Consultar siguiente página">
+
+						<http:query-params><![CDATA[#[{
+            proveedor: vars.proveedorActual,
+            fecha: vars.fechaConciliada,
+            page: vars.paginaActual,
+            pageSize: 1000
+        }]]]></http:query-params>
+					</http:request>
+
+					<set-variable variableName="respuestaPagina"
+						value="#[if (payload is String)
+            read(payload, 'application/json')
+            else payload]" />
+
+					<set-variable variableName="transacciones"
+						value="#[vars.transacciones ++ (vars.respuestaPagina.data default [])]" />
+
+					<ee:transform doc:name="Construir mensaje de paginación">
+    <ee:variables>
+        <ee:set-variable variableName="mensajeAvance"><![CDATA[
+%dw 2.0
+output text/plain
+---
+"Proveedor: " ++ (vars.proveedorActual as String)
+++ " | Página: " ++ (vars.paginaActual as String)
+++ "/" ++ (vars.totalPaginas as String)
+++ " | Acumulados: " ++ (sizeOf(vars.transacciones) as String)
+        ]]></ee:set-variable>
+    </ee:variables>
+</ee:transform>
+
+<logger
+    level="INFO"
+    doc:name="Avance de paginación"
+    message="#[vars.mensajeAvance]" />
+
+				</foreach>
+
+				<ee:transform doc:name="Construir resumen de paginación">
+    <ee:variables>
+        <ee:set-variable variableName="mensajeResumen"><![CDATA[
+%dw 2.0
+output text/plain
+---
+"PAGINACION TERMINADA | Proveedor: "
+++ (vars.proveedorActual as String)
+++ " | Total páginas: "
+++ (vars.totalPaginas as String)
+++ " | Total procesado: "
+++ (sizeOf(vars.transacciones) as String)
+        ]]></ee:set-variable>
+    </ee:variables>
+</ee:transform>
+
+<logger
+    level="INFO"
+    doc:name="Total de transacciones"
+    message="#[vars.mensajeResumen]" />
+
+				<logger level="INFO" doc:name="Respuesta transacciones SAPI"
+					message="#['TOTAL TRANSACCIONES: ' ++ (sizeOf(vars.transacciones) as String)]" />
+				<!-- [STUDIO:"Set Variable"]<set-variable variableName="transacciones" 
+					value="#[do {&#10; var respuesta = if (payload is String)&#10; read(payload, 
+					'application/json')&#10; else&#10; payload&#10; &#45;&#45;-&#10; respuesta.data 
+					default [&#93;&#10; }&#93;" /> [STUDIO] -->
+
+
+
+<ee:transform>
+    <ee:message>
+        <ee:set-payload><![CDATA[
+            %dw 2.0
+            import * from dwl::dispatcher
+            output application/java
+            ---
+            dispatcher({
+                proveedor: vars.proveedorActual,
+                transacciones: vars.transacciones,
+                fechaConciliada: vars.fechaConciliada,
+                horaGeneracion: vars.horaGeneracion,
+                estatusIncluidos: p("estatus." ++ vars.proveedorActual)
+            })
+        ]]></ee:set-payload>
+    </ee:message>
+</ee:transform>
+
+<set-variable
+    variableName="resultadoArchivo"
+    value="#[payload]"
+    doc:name="Guardar resultado del archivo" />
+
+
+				<logger level="INFO" doc:name="Logger" doc:id="860fad7a-2502-47aa-bae9-129adef0e62c" message="#[write(payload, 'application/json')]" />
+				<set-variable variableName="contenidoArchivo"
+					value="#[payload.contenido]" />
+
+				<set-variable variableName="escritos"
+					value="#[payload.escritos]" />
+
+				<set-variable variableName="rechazados"
+					value="#[payload.rechazados]" />
+
+				<set-variable variableName="importeTotal"
+					value="#[payload.importeTotal]" />
+				<set-variable variableName="registrosRechazados"
+					value="#[payload.registrosRechazados]" />
+
+
+				<ee:transform>
+					<ee:variables>
+						<ee:set-variable variableName="nombreArchivo"><![CDATA[%dw 2.0
+import * from dw::Runtime
+
+output application/java
+
+var prov = upper((vars.proveedorActual default "") as String)
+var f = (vars.fechaConciliada default "") as String
+
+---
+if (isEmpty(prov))
+    fail("No se recibió el proveedor")
+else if (isEmpty(f))
+    fail("No se recibió la fecha de conciliación")
+else if (prov == "ALTAN")
+    "ALTAN_CONC_" ++ (f replace "-" with "") ++ ".csv"
+else if (prov == "DIRI")
+    "DIRI_" ++ (f[8 to 9] ++ f[5 to 6] ++ f[0 to 3]) ++ ".txt"
+else if (prov == "VIRGIN")
+    "VIRGIN_RECON_" ++ f ++ ".csv"
+else if (prov == "ATT")
+    "ATT_MX_RECON_" ++ (f replace "-" with "") ++ ".csv"
+else if (prov == "MTCENTER")
+    "MTC_" ++ (f replace "-" with "") ++ "_CONC.txt"
+else
+    fail("Proveedor no soportado: " ++ prov)]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+
+				<ee:transform>
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	idEjecucion: vars.idEjecucion,
+    proveedor     : vars.proveedorActual,
+    nombreArchivo : vars.nombreArchivo,
+    contenido     : vars.contenidoArchivo
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<logger level="INFO" doc:name="Logger"
+					doc:id="865e5440-d651-4f40-92e8-98da43f27b31"
+					message="#[output application/json&#10;    ---&#10;    {&#10;        event: 'ARCHIVO_GENERADO',&#10;        idEjecucion: vars.idEjecucion,&#10;        proveedor: vars.proveedorActual,&#10;        archivo: vars.nombreArchivo,&#10;        leidos: sizeOf(vars.transacciones),&#10;        escritos: vars.escritos,&#10;        rechazados: vars.rechazados,&#10;        importeTotal: vars.importeTotal&#10;    }]" />
+					
+					<ee:transform doc:name="Preparar archivo para archivos-sapi">
+    <ee:message>
+        <ee:set-payload><![CDATA[
+%dw 2.0
+output application/json
+---
+{
+    idEjecucion: vars.idEjecucion,
+    proveedor: vars.proveedorActual,
+    tipoArchivo: "CONCILIACION",
+    nombreArchivo: vars.nombreArchivo,
+    contenido: vars.contenidoArchivo
+}
+        ]]></ee:set-payload>
+    </ee:message>
+</ee:transform>
+				<!-- [STUDIO:"DEBUG solicitud archivos-sapi"]<logger
+    level="INFO"
+    doc:name="DEBUG solicitud archivos-sapi"
+    message="#[write(payload, 'application/json')&#93;"/> [STUDIO] -->
+				<logger level="INFO" doc:name="Logger" doc:id="41e81fd3-bfe0-4efa-b644-cff13d080061" message="#[{&#10;        evento: 'ARCHIVO_PREPARADO',&#10;        proveedor: vars.proveedorActual,&#10;        nombre: vars.nombreArchivo,&#10;        caracteres: sizeOf(vars.contenidoArchivo),&#10;        bytes: sizeOf(vars.contenidoArchivo as Binary {encoding: 'UTF-8'})&#10;      }]"/>
+				<http:request config-ref="HTTP_Request_config_archivos" 
+					method="POST" path="${archivos.sapi.path}"/>
+
+				<db:update doc:name="Update"
+					doc:id="6723a320-b8a0-4545-b1bb-975cfc27fa96"
+					config-ref="Database_Config">
+					<db:sql><![CDATA[UPDATE conciliacion_ejecucion
+        SET
+            leidos = :leidos,
+            escritos = :escritos,
+            rechazados = :rechazados,
+            importe_total = :importeTotal,
+            archivo = :archivo,
+            estado = 'GENERADO',
+            fin = NOW()
+        WHERE id_ejecucion = :idEjecucion
+          AND id_proveedor = :idProveedor]]></db:sql>
+					<db:input-parameters><![CDATA[#[{
+        leidos: sizeOf(vars.transacciones),
+        escritos: vars.escritos,
+        rechazados: vars.rechazados,
+        importeTotal: vars.importeTotal,
+        archivo: vars.nombreArchivo,
+        idEjecucion: vars.idEjecucion,
+        idProveedor: vars.idProveedor
+    }]]]></db:input-parameters>
+				</db:update>
+				<logger level="INFO"
+					message="#[output application/json --- {event: 'PROVEEDOR_OK', idEjecucion: vars.idEjecucion, proveedor: vars.proveedorActual, archivo: vars.nombreArchivo}]" />
+				<logger level="INFO" doc:name="Logger"
+					doc:id="9f59aa02-565d-4240-973e-0158051897ce"
+					message="****************************************************************************************************************************************************" />
+				<error-handler>
+					<on-error-continue type="ANY">
+
+						<db:update config-ref="Database_Config"
+							doc:name="Registrar proveedor ERROR">
+
+							<db:sql><![CDATA[UPDATE conciliacion_ejecucion
+SET
+    estado = 'ERROR',
+    fin = NOW()
+WHERE id_ejecucion = :idEjecucion
+  AND id_proveedor = :idProveedor]]></db:sql>
+
+							<db:input-parameters><![CDATA[#[{
+    idEjecucion: vars.idEjecucion,
+    idProveedor: vars.idProveedor
+}]]]>
+            </db:input-parameters>
+
+						</db:update>
+
+						<logger level="ERROR"
+							message="#[output application/json
+            ---
+            {
+                event: 'PROVEEDOR_FALLO',
+                idEjecucion: vars.idEjecucion,
+                proveedor: vars.proveedorActual,
+                causa: error.description
+            }]" />
+
+					</on-error-continue>
+				</error-handler>
+			</try>
+		</foreach>
+	</flow>
+
+	<flow name="scheduler-flow">
+		<scheduler doc:name="Scheduler diario 02:00">
+			<scheduling-strategy>
+				<cron expression="${scheduler.cron}"
+					timeZone="${scheduler.timezone}" />
+			</scheduling-strategy>
+		</scheduler>
+
+		<ee:transform>
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+var ayer = (now() >> 'America/Mexico_City') - |P1D|
+---
+{ 
+    idEjecucion: uuid(),
+    fecha: ayer as String {format: "yyyy-MM-dd"} 
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+
+		<flow-ref name="registrar-ejecucion-flow"
+			doc:name="Registrar ejecución" />
+
+		<flow-ref name="conciliacion-flow"
+			doc:name="Procesar conciliación" />
+	</flow>
+
+	<flow name="post-recargasFlow"
+		doc:id="ec2ea135-838f-443d-bc20-d952d59ab65e">
+		<set-variable value="#[uuid()]"
+			variableName="idEjecucion" doc:name="Generar UUID" />
+
+		<ee:transform doc:name="Preparar Payload">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    idEjecucion: vars.idEjecucion,
+    fecha: payload.fecha,
+    proveedores: payload.proveedores default null
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+
+		<flow-ref name="registrar-ejecucion-flow"
+			doc:name="Registrar ejecución" />
+		<vm:publish config-ref="VM_Config"
+			queueName="conciliacionQueue" doc:name="Enviar conciliación a cola">
+
+			<vm:content><![CDATA[#[payload]]]></vm:content>
+
+		</vm:publish>
+
+		<ee:transform doc:name="Respuesta 202">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    idEjecucion: vars.idEjecucion,
+    estado: "ACEPTADA",
+    mensaje: "La conciliacion fue aceptada para procesamiento"
+}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="httpStatus"><![CDATA[202]]></ee:set-variable>
+				<ee:set-variable variableName="outboundHeaders"><![CDATA[%dw 2.0
+output application/java
+---
+{ "Content-Type": "application/json" }]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+	</flow>
+</mule>

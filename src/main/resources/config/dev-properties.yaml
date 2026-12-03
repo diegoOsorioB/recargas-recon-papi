@@ -1,0 +1,42 @@
+proveedores:
+  activos: 
+    - ALTAN
+  
+
+layout:
+  ALTAN: altan
+  DIRI: diri
+  VIRGIN: virgin
+  ATT: att
+  MTCENTER: mtcenter
+
+estatus:
+  ALTAN: EXITOSA
+  DIRI: EXITOSA,REVERSADA
+  VIRGIN: EXITOSA,FALLIDA,REVERSADA
+  ATT: EXITOSA
+  MTCENTER: EXITOSA,REVERSADA
+
+transacciones:
+  sapi:
+    host: localhost
+    port: "8081"
+    path: /api/transacciones
+
+archivos:
+  sapi:
+    host: localhost
+    port: "8083"
+    path: /api/archivos
+
+scheduler:
+  cron: "0 0 2 * * ?"
+  timezone: America/Mexico_City
+  
+  
+mysql:
+  host: "localhost"
+  port: "3306"
+  user: "recon"
+  password: "recon123"
+  database: "recargas"

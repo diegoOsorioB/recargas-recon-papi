@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:vm="http://www.mulesoft.org/schema/mule/vm"
+	xmlns:db="http://www.mulesoft.org/schema/mule/db" xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="
+http://www.mulesoft.org/schema/mule/vm http://www.mulesoft.org/schema/mule/vm/current/mule-vm.xsd http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd">
+	<configuration-properties doc:name="Configuration properties" doc:id="71fc29d2-3059-41bb-adfc-7269f0a9550f" file="config/dev-properties.yaml" />
+	<http:request-config name="HTTP_Request_config_transacciones" doc:name="HTTP Request config" doc:id="15b594cd-f18f-404f-99a4-c6fb9f203ca0" >
+		<http:request-connection host="${transacciones.sapi.host}" port="${transacciones.sapi.port}" />
+	</http:request-config>
+	<http:request-config name="HTTP_Request_config_archivos" doc:name="HTTP Request config" doc:id="b3f667ea-5fac-47b4-96dd-ddd00f043643" >
+		<http:request-connection host="${archivos.sapi.host}" port="${archivos.sapi.port}" />
+	</http:request-config>
+	<db:config name="Database_Config" doc:name="Database Config" doc:id="d8688ec0-c1dc-487f-bab7-0ca46c8d4e69" >
+		<db:my-sql-connection host="${mysql.host}" port="${mysql.port}" user="${mysql.user}" password="${mysql.password}" database="${mysql.database}"/>
+	</db:config>
+	<vm:config name="VM_Config" doc:name="VM Config">
+    <vm:queues>
+        <vm:queue
+            queueName="conciliacionQueue"
+            queueType="PERSISTENT"/>
+    </vm:queues>
+</vm:config>
+</mule>
