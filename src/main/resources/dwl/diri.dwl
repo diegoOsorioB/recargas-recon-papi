@@ -1,3 +1,4 @@
+
 %dw 2.0
 import * from dwl::common
 
@@ -6,12 +7,8 @@ fun generarArchivoDiri(payload: Object): Object =
         var transacciones = payload.transacciones default []
         var fechaConciliada = payload.fechaConciliada
         var partesFecha = fechaConciliada splitBy "-"
-
         var fechaDiri =
             partesFecha[2] ++ partesFecha[1] ++ partesFecha[0]
-
-        var nombreArchivo =
-            "DIRI_" ++ fechaDiri ++ ".txt"
 
         var incluidos = filtrarEstatus(
             transacciones,
@@ -58,18 +55,16 @@ fun generarArchivoDiri(payload: Object): Object =
             ) default 0
 
         var totalCentavos = round(sumaNeta)
-
-        var footer =
-            joinBy([
-                "99",
-                sizeOf(validas) as String,
-                totalCentavos as String {format: "0"}
-            ], ",")
-
+        
+       var footer =
+			    "99," ++
+			    (sizeOf(validas) as String) ++ "," ++
+			    (totalCentavos as String)
         ---
         {
-            nombreArchivo: nombreArchivo,
-            contenido: joinBy([header] ++ detalle ++ [footer], "\n"),
+            header: header,
+            detalle: joinBy(detalle, "\n"),
+            footer:footer,
             escritos: sizeOf(validas),
             rechazados: sizeOf(rechazadas),
             importeTotal: totalCentavos / 100,
@@ -77,3 +72,8 @@ fun generarArchivoDiri(payload: Object): Object =
                 t ++ { motivo: "MSISDN_INVALIDO" }
         }
     }
+    
+fun generarFooterDiri(resumen: Object): String =
+    "99," ++
+    (resumen.cantidad as String) ++ "," ++
+    (round((resumen.importe as Number) * 100) as String)

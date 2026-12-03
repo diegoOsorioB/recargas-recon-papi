@@ -1,6 +1,10 @@
 proveedores:
   activos: 
     - ALTAN
+    - DIRI
+    - VIRGIN
+    - ATT
+    - MTCENTER
   
 
 layout:

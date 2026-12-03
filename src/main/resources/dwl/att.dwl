@@ -1,3 +1,4 @@
+
 %dw 2.0
 import * from dwl::common
 
@@ -5,11 +6,6 @@ fun generarArchivoATT(payload: Object): Object =
     do {
         var transacciones = payload.transacciones default []
         var fechaConciliada = payload.fechaConciliada
-
-        var nombreArchivo =
-            "ATT_MX_RECON_" ++
-            (fechaConciliada replace "-" with "") ++
-            ".csv"
 
         var incluidos = filtrarEstatus(
             transacciones,
@@ -37,16 +33,16 @@ fun generarArchivoATT(payload: Object): Object =
 
         var suma =
             sum(validas map (t) -> t.monto as Number) default 0
-
+            
         var footer =
-            "TRL," ++
-            (sizeOf(validas) as String) ++ "," ++
-            monto2(suma)
-
+					    "TRL," ++
+					    (sizeOf(validas) as String) ++ "," ++
+					    monto2(suma)
         ---
         {
-            nombreArchivo: nombreArchivo,
-            contenido: joinBy([header] ++ detalle ++ [footer], "\r\n"),
+            header: header,
+            detalle: joinBy(detalle, "\r\n"),
+            footer:footer,
             escritos: sizeOf(validas),
             rechazados: sizeOf(rechazadas),
             importeTotal: suma,
@@ -54,3 +50,8 @@ fun generarArchivoATT(payload: Object): Object =
                 t ++ { motivo: "MSISDN_INVALIDO" }
         }
     }
+
+fun generarFooterATT(resumen: Object): String =
+    "TRL," ++
+    (resumen.cantidad as String) ++ "," ++
+    monto2(resumen.importe as Number)

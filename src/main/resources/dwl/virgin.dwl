@@ -1,13 +1,12 @@
+
 %dw 2.0
 import * from dwl::common
 
 fun generarArchivoVirgin(payload: Object): Object =
     do {
         var transacciones = payload.transacciones default []
-        var fechaConciliada = payload.fechaConciliada
 
-        var nombreArchivo =
-            "VIRGIN_RECON_" ++ fechaConciliada ++ ".csv"
+        var fechaConciliada = payload.fechaConciliada
 
         var incluidos = filtrarEstatus(
             transacciones,
@@ -35,7 +34,6 @@ fun generarArchivoVirgin(payload: Object): Object =
                         ""
                     else
                         (t.autorizacion default "")
-
                 ---
                 campoComillas(t.idTransaccion) ++ "," ++
                 campoComillas(t.msisdn) ++ "," ++
@@ -53,16 +51,16 @@ fun generarArchivoVirgin(payload: Object): Object =
 
         var sumaExitosas =
             sum(exitosas map (t) -> t.monto as Number) default 0
-
+            
         var footer =
-            campoComillas("TOTAL") ++ "," ++
-            (sizeOf(validas) as String) ++ "," ++
-            monto2(sumaExitosas)
-
+				    "\"TOTAL\"," ++
+				    (sizeOf(validas) as String) ++ "," ++
+				    monto2(sumaExitosas)
         ---
         {
-            nombreArchivo: nombreArchivo,
-            contenido: joinBy([header] ++ detalle ++ [footer], "\r\n"),
+            header: header,
+            detalle: joinBy(detalle, "\r\n"),
+            footer:footer,
             escritos: sizeOf(validas),
             rechazados: sizeOf(rechazadas),
             importeTotal: sumaExitosas,
@@ -70,3 +68,8 @@ fun generarArchivoVirgin(payload: Object): Object =
                 t ++ { motivo: "MSISDN_INVALIDO" }
         }
     }
+
+fun generarFooterVirgin(resumen: Object): String =
+    "\"TOTAL\"," ++
+    (resumen.cantidad as String) ++ "," ++
+    monto2(resumen.importe as Number)

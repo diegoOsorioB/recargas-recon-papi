@@ -1,3 +1,4 @@
+
 %dw 2.0
 import * from dwl::common
 
@@ -5,11 +6,6 @@ fun generarArchivoMTCenter(payload: Object): Object =
     do {
         var transacciones = payload.transacciones default []
         var fechaConciliada = payload.fechaConciliada
-
-        var nombreArchivo =
-            "MTC_" ++
-            (fechaConciliada replace "-" with "") ++
-            "_CONC.txt"
 
         var incluidos = filtrarEstatus(
             transacciones,
@@ -50,16 +46,16 @@ fun generarArchivoMTCenter(payload: Object): Object =
                     else
                         (t.monto as Number)
             ) default 0
-
+            
         var footer =
-            "TOTAL," ++
-            (sizeOf(validas) as String) ++ "," ++
-            monto2(sumaNeta)
-
+				    "TOTAL," ++
+				    (sizeOf(validas) as String) ++ "," ++
+				    monto2(sumaNeta)
         ---
         {
-            nombreArchivo: nombreArchivo,
-            contenido: joinBy([header] ++ detalle ++ [footer], "\n"),
+            header: header,
+            detalle: joinBy(detalle, "\n"),
+            footer:footer,
             escritos: sizeOf(validas),
             rechazados: sizeOf(rechazadas),
             importeTotal: sumaNeta,
@@ -67,3 +63,9 @@ fun generarArchivoMTCenter(payload: Object): Object =
                 t ++ { motivo: "MSISDN_INVALIDO" }
         }
     }
+
+    
+fun generarFooterMTCenter(resumen: Object): String =
+    "TOTAL," ++
+    (resumen.cantidad as String) ++ "," ++
+    monto2(resumen.importe as Number)
