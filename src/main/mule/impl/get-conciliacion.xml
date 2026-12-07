@@ -7,6 +7,8 @@ http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/cu
 http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
 http://www.mulesoft.org/schema/mule/vm http://www.mulesoft.org/schema/mule/vm/current/mule-vm.xsd">
 	<flow name="get-conciliacionFlow" doc:id="226278c8-7afd-410b-863d-e1d28fcd4447" >
+		<set-variable value="#[attributes.headers.'x-correlation-id' default correlationId]" doc:name="correlationIdTrace" doc:id="eaeb1887-cecd-42ed-bfa2-ee144a78b791" variableName="correlationIdTrace"/>
+		<set-variable value="#[attributes.uriParams.idEjecucion]" doc:name="Set Variable" doc:id="8ac71b0a-9881-4a24-8294-8ee685f00ddb" variableName="idEjecucion"/>
 		<db:select doc:name="Select" doc:id="093f5fde-bc2e-4f4c-8c47-74f67d50df3a" config-ref="Database_Config">
 			<db:sql ><![CDATA[SELECT
     ce.id_ejecucion,
@@ -31,9 +33,11 @@ INNER JOIN proveedor p
 WHERE ce.id_ejecucion = :idEjecucion
 ORDER BY p.codigo;]]></db:sql>
 			<db:input-parameters ><![CDATA[#[{
-	  idEjecucion: attributes.uriParams.idEjecucion
+	  idEjecucion: vars.idEjecucion
 }]]]></db:input-parameters>
 		</db:select>
+		<logger level="INFO" doc:name="Registrar consulta" doc:id="0a4e80ac-cbe7-4f95-92fb-6ae8c45775df" message="output application/json"/>
+		<set-variable value="#[if (isEmpty(payload default [])) 404 else 200 as Number]" doc:name="httpStatus" doc:id="4c527173-1553-45bc-9b23-7c989e8ec836" variableName="httpStatus"/>
 		<ee:transform doc:name="Transform Message" doc:id="4f3564b9-916d-4fc5-8985-3761a8b3e276" >
 			<ee:message >
 				<ee:set-payload ><![CDATA[%dw 2.0
@@ -45,7 +49,7 @@ var registros = payload default []
 if (isEmpty(registros))
     {
         mensaje: "No se encontró la ejecución",
-        idEjecucion: attributes.uriParams.idEjecucion
+        idEjecucion: vars.idEjecucion
     }
 else
     {

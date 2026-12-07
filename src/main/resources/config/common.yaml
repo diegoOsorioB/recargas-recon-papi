@@ -1,0 +1,48 @@
+
+proveedores:
+  activos:
+    - ALTAN
+    - DIRI
+    - VIRGIN
+    - ATT
+    - MTCENTER
+
+  archivos:
+    ALTAN:
+      prefijo: "ALTAN_CONC_"
+      formatoFecha: "yyyyMMdd"
+      extension: ".csv"
+
+    DIRI:
+      prefijo: "DIRI_"
+      formatoFecha: "ddMMyyyy"
+      extension: ".txt"
+
+    VIRGIN:
+      prefijo: "VIRGIN_RECON_"
+      formatoFecha: "yyyy-MM-dd"
+      extension: ".csv"
+
+    ATT:
+      prefijo: "ATT_MX_RECON_"
+      formatoFecha: "yyyyMMdd"
+      extension: ".csv"
+
+    MTCENTER:
+      prefijo: "MTC_"
+      formatoFecha: "yyyyMMdd"
+      extension: "_CONC.txt"
+
+layout:
+  ALTAN: altan
+  DIRI: diri
+  VIRGIN: virgin
+  ATT: att
+  MTCENTER: mtcenter
+
+estatus:
+  ALTAN: EXITOSA
+  DIRI: EXITOSA,REVERSADA
+  VIRGIN: EXITOSA,FALLIDA,REVERSADA
+  ATT: EXITOSA
+  MTCENTER: EXITOSA,REVERSADA

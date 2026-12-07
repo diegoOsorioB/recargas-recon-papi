@@ -20,7 +20,7 @@ fun generarArchivoATT(payload: Object): Object =
 
         var header =
             "HDR,ATT," ++
-            (fechaConciliada replace "-" with "")
+            (fechaConciliada replace "-" with "-")
 
         var detalle = validas map (t) ->
             "52" ++

@@ -1,0 +1,25 @@
+transacciones:
+  sapi:
+    host: localhost
+    port: "8081"
+    path: /api/transacciones
+
+archivos:
+  sapi:
+    host: localhost
+    port: "8083"
+    path: /api/archivos
+
+scheduler:
+  cron: "0 0 2 * * ?"
+  timezone: America/Mexico_City
+  
+teams:
+  webhook:
+    host: default18efa1bb9e1d4c89bc6f75baf005be.b9.environment.api.powerplatform.com
+    port: "443"
+  
+mysql:
+  host: "localhost"
+  port: "3306"
+  database: "recargas"

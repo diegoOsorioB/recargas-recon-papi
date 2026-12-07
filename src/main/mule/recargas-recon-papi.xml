@@ -3,7 +3,7 @@
     <http:listener-config name="recargas-recon-papi-httpListenerConfig">
         <http:listener-connection host="0.0.0.0" port="8082" />
     </http:listener-config>
-    <apikit:config name="recargas-recon-papi-config" api="resource::90c8eca4-dc2e-45fe-870f-ae4f967242a8:recargas-recon-papi:1.0.0:raml:zip:recargas-recon-papi.raml" outboundHeadersMapName="outboundHeaders" httpStatusVarName="httpStatus" />
+    <apikit:config name="recargas-recon-papi-config" api="resource::90c8eca4-dc2e-45fe-870f-ae4f967242a8:recargas-recon-papi:1.0.1:raml:zip:recargas-recon-papi.raml" outboundHeadersMapName="outboundHeaders" httpStatusVarName="httpStatus" />
     <flow name="recargas-recon-papi-main">
         <http:listener config-ref="recargas-recon-papi-httpListenerConfig" path="/api/*">
             <http:response statusCode="#[vars.httpStatus default 200]">
@@ -124,10 +124,10 @@ output application/json
         </error-handler>
     </flow>
     <flow name="get:\conciliaciones\(idEjecucion):recargas-recon-papi-config">
-        <flow-ref doc:name="Flow Reference" doc:id="1fe1d720-46f9-4981-b290-19613dd7d46a" name="get-conciliacionFlow"/>
+        <flow-ref doc:name="Flow Reference" doc:id="1fe1d720-46f9-4981-b290-19613dd7d46a" name="get-conciliacionFlow" />
     </flow>
     <flow name="post:\conciliaciones:application\json:recargas-recon-papi-config">
         <logger level="INFO" message="post:\conciliaciones:application\json:recargas-recon-papi-config" />
-		<flow-ref doc:name="Flow Reference" doc:id="23c52444-2c6d-4cc3-b2f5-4f742399845d" name="post-recargasFlow"/>
+        <flow-ref doc:name="Flow Reference" doc:id="23c52444-2c6d-4cc3-b2f5-4f742399845d" name="post-recargasFlow" />
     </flow>
 </mule>

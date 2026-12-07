@@ -1,0 +1,1132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:vm="http://www.mulesoft.org/schema/mule/vm"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:munit="http://www.mulesoft.org/schema/mule/munit"
+	xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+	xsi:schemaLocation="
+http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/munit http://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+http://www.mulesoft.org/schema/mule/vm http://www.mulesoft.org/schema/mule/vm/current/mule-vm.xsd
+http://www.mulesoft.org/schema/mule/munit-tools http://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+	<munit:config name="recargas-recon-papi-test-suite" />
+	
+	<http:request-config name="HTTP_Request_config_test">
+    <http:request-connection
+        host="localhost"
+        port="8082" />
+
+    <http:response-validator>
+        <http:success-status-code-validator values="200..499"/>
+    </http:response-validator>
+</http:request-config>
+
+	<munit:test name="registrar-ejecucion-flow-test"
+		description="Registra una ejecución con un proveedor y conserva el payload">
+
+		<munit:behavior>
+			<munit-tools:mock-when processor="db:select">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:name" whereValue="#['Consultar proveedor']" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[[{id_proveedor: 1}]]" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+
+			<munit-tools:mock-when processor="db:insert">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:name" whereValue="#['Registrar en bitácora']" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[{}]" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<munit:set-event>
+				<munit:payload value="#[{
+					idEjecucion: 'TEST-001',
+					fecha: '2026-11-29',
+					proveedores: ['ALTAN']
+				}]" mediaType="application/java" />
+			</munit:set-event>
+			<flow-ref name="registrar-ejecucion-flow" />
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that expression="#[payload.idEjecucion]"
+				is="#[MunitTools::equalTo('TEST-001')]"
+				message="El idEjecucion debe conservarse" />
+			<munit-tools:assert-that expression="#[payload.fecha]"
+				is="#[MunitTools::equalTo('2026-11-29')]"
+				message="La fecha debe conservarse" />
+			<munit-tools:verify-call processor="db:select" times="1">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:name" whereValue="#['Consultar proveedor']" />
+				</munit-tools:with-attributes>
+			</munit-tools:verify-call>
+			<munit-tools:verify-call processor="db:insert" times="1">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:name" whereValue="#['Registrar en bitácora']" />
+				</munit-tools:with-attributes>
+			</munit-tools:verify-call>
+		</munit:validation>
+	</munit:test>
+
+	<munit:test name="registrar-ejecucion-proveedor-inexistente-test"
+		description="Un proveedor inexistente lanza error y no se registra en bitácora">
+
+		<munit:behavior>
+			<munit-tools:mock-when processor="db:select">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:name" whereValue="#['Consultar proveedor']" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[[]]" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<munit:set-event>
+				<munit:payload value="#[{
+					idEjecucion: 'TEST-002',
+					fecha: '2026-11-29',
+					proveedores: ['DESCONOCIDO']
+				}]" mediaType="application/java" />
+			</munit:set-event>
+			<try>
+				<flow-ref name="registrar-ejecucion-flow" />
+				<error-handler>
+					<on-error-continue type="ANY">
+						<set-variable variableName="errorCapturado" value="#[error.description]" />
+					</on-error-continue>
+				</error-handler>
+			</try>
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that expression="#[vars.errorCapturado]"
+				is="#[MunitTools::containsString('No existe el proveedor: DESCONOCIDO')]"
+				message="Debe indicar que el proveedor no existe" />
+			<munit-tools:verify-call processor="db:insert" times="0">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:name" whereValue="#['Registrar en bitácora']" />
+				</munit-tools:with-attributes>
+			</munit-tools:verify-call>
+		</munit:validation>
+	</munit:test>
+
+	<munit:test name="registrar-ejecucion-varios-proveedores-test"
+		description="Registra dos proveedores en una sola ejecución">
+
+		<munit:behavior>
+			<munit-tools:mock-when processor="db:select">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:name" whereValue="#['Consultar proveedor']" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[[{id_proveedor: 1}]]" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+			<munit-tools:mock-when processor="db:insert">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:name" whereValue="#['Registrar en bitácora']" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[{}]" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<munit:set-event>
+				<munit:payload value="#[{
+					idEjecucion: 'TEST-MULTI-001',
+					fecha: '2026-11-29',
+					proveedores: ['ALTAN', 'DIRI']
+				}]" mediaType="application/java" />
+			</munit:set-event>
+			<flow-ref name="registrar-ejecucion-flow" />
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that expression="#[sizeOf(payload.proveedores)]"
+				is="#[MunitTools::equalTo(2)]" />
+			<munit-tools:verify-call processor="db:select" times="2">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:name" whereValue="#['Consultar proveedor']" />
+				</munit-tools:with-attributes>
+			</munit-tools:verify-call>
+			<munit-tools:verify-call processor="db:insert" times="2">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:name" whereValue="#['Registrar en bitácora']" />
+				</munit-tools:with-attributes>
+			</munit-tools:verify-call>
+		</munit:validation>
+	</munit:test>
+
+	<!-- ============================================================ -->
+	<!-- BLOQUE 2: PRUEBAS DE LAYOUTS (flujo real aplicar-layout)     -->
+	<!-- ============================================================ -->
+
+	<!-- ALTAN -->
+	<munit:test name="layout-altan-test" description="Valida el layout de ALTAN ejecutando flujo real">
+		<munit:execution>
+			<munit:set-event>
+				<munit:payload value="#[{
+					proveedor: 'ALTAN',
+					fechaConciliada: '2026-11-29',
+					horaGeneracion: '100000',
+					estatusIncluidos: 'EXITOSA',
+					transacciones: [{
+						idTransaccion: 'TX001', msisdn: '5512345678', monto: 10.50,
+						fechaHora: '2026-11-29T10:00:00-06:00', autorizacion: 'AUT001',
+						sku: 'SKU001', estatus: 'EXITOSA'
+					}]
+				}]" mediaType="application/java" />
+			</munit:set-event>
+			<flow-ref name="aplicar-layout-flow" />
+		</munit:execution>
+		<munit:validation>
+			<munit-tools:assert-that expression="#[payload.header]"
+				is="#[MunitTools::equalTo('H,ALTAN,20261129,100000')]" />
+			<munit-tools:assert-that expression="#[payload.escritos]" is="#[MunitTools::equalTo(1)]" />
+			<munit-tools:assert-that expression="#[payload.importeTotal]" is="#[MunitTools::equalTo(10.50)]" />
+		</munit:validation>
+	</munit:test>
+
+	<!-- DIRI -->
+	<munit:test name="layout-diri-test" description="Valida el layout de DIRI">
+		<munit:execution>
+			<munit:set-event>
+				<munit:payload value="#[{
+					proveedor: 'DIRI', fechaConciliada: '2026-11-29',
+					estatusIncluidos: 'EXITOSA,REVERSADA',
+					transacciones: [{
+						idTransaccion: 'TX001', msisdn: '5512345678', monto: 10.50,
+						fechaHora: '2026-11-29T10:00:00-06:00', autorizacion: 'AUT001', estatus: 'EXITOSA'
+					}]
+				}]" mediaType="application/java" />
+			</munit:set-event>
+			<flow-ref name="aplicar-layout-flow" />
+		</munit:execution>
+		<munit:validation>
+			<munit-tools:assert-that expression="#[payload.header]"
+				is="#[MunitTools::equalTo('01,DIRI,29112026')]" />
+			<munit-tools:assert-that expression="#[payload.escritos]" is="#[MunitTools::equalTo(1)]" />
+			<munit-tools:assert-that expression="#[payload.footer]"
+				is="#[MunitTools::equalTo('99,1,1050')]" />
+		</munit:validation>
+	</munit:test>
+
+
+	<munit:test name="layout-virgin-test" description="Valida el layout de VIRGIN">
+		<munit:execution>
+    <munit:set-event>
+        <munit:payload value="#[{
+            proveedor: 'VIRGIN',
+            fechaConciliada: '2026-11-29',
+            estatusIncluidos: 'EXITOSA,REVERSADA,FALLIDA',
+            transacciones: [{
+                idTransaccion: 'TX001',
+                msisdn: '5512345678',
+                monto: 10.50,
+                fechaHora: '2026-11-29T10:00:00-06:00',
+                autorizacion: 'AUT001',
+                sku: 'SKU001',
+                estatus: 'EXITOSA'
+            }]
+        }]" mediaType="application/java" />
+    </munit:set-event>
+
+	    <flow-ref name="aplicar-layout-flow" />
+	</munit:execution>
+		
+	<munit:validation>
+    <munit-tools:assert-that
+        expression="#[payload.escritos]"
+        is="#[MunitTools::equalTo(1)]" />
+
+    <munit-tools:assert-that
+        expression="#[payload.footer]"
+        is="#[MunitTools::equalTo('&quot;TOTAL&quot;,1,10.50')]" />
+
+    <munit-tools:assert-that
+        expression="#[payload.importeTotal]"
+        is="#[MunitTools::equalTo(10.50)]" />
+</munit:validation>
+	</munit:test>
+
+	<munit:test name="layout-att-test" description="Valida el layout de ATT (MSISDN 52 + UTC)">
+		<munit:execution>
+			<munit:set-event>
+				<munit:payload value="#[{
+					proveedor: 'ATT', fechaConciliada: '2026-11-29',
+					estatusIncluidos: 'EXITOSA',
+					transacciones: [{
+						idTransaccion: 'TX001', msisdn: '5512345678', monto: 10.50,
+						fechaHora: '2026-11-29T10:00:00-06:00', autorizacion: 'AUT001',
+						puntoVenta: 'PV001', estatus: 'EXITOSA'
+					}]
+				}]" mediaType="application/java" />
+			</munit:set-event>
+			<flow-ref name="aplicar-layout-flow" />
+		</munit:execution>
+		<munit:validation>
+			<munit-tools:assert-that expression="#[payload.header]"
+				is="#[MunitTools::equalTo('HDR,ATT,2026-11-29')]" />
+			<munit-tools:assert-that expression="#[payload.escritos]" is="#[MunitTools::equalTo(1)]" />
+			<munit-tools:assert-that expression="#[payload.footer]"
+				is="#[MunitTools::equalTo('TRL,1,10.50')]" />
+		</munit:validation>
+	</munit:test>
+
+	<!-- MTCENTER -->
+	<munit:test name="layout-mtcenter-test" description="Valida el layout de MTCENTER">
+		<munit:execution>
+			<munit:set-event>
+				<munit:payload value="#[{
+					proveedor: 'MTCENTER', fechaConciliada: '2026-11-29',
+					estatusIncluidos: 'EXITOSA,REVERSADA',
+					transacciones: [{
+						idTransaccion: 'TX001', msisdn: '5512345678', monto: 10.50,
+						fechaHora: '2026-11-29T10:00:00-06:00', autorizacion: 'AUT001',
+						puntoVenta: 'PV001', estatus: 'EXITOSA'
+					}]
+				}]" mediaType="application/java" />
+			</munit:set-event>
+			<flow-ref name="aplicar-layout-flow" />
+		</munit:execution>
+		<munit:validation>
+			<munit-tools:assert-that expression="#[payload.header]"
+				is="#[MunitTools::equalTo('INICIO,MTCENTER,2026-11-29')]" />
+			<munit-tools:assert-that expression="#[payload.escritos]" is="#[MunitTools::equalTo(1)]" />
+			<munit-tools:assert-that expression="#[payload.footer]"
+				is="#[MunitTools::equalTo('TOTAL,1,10.50')]" />
+		</munit:validation>
+	</munit:test>
+
+	<!-- Rechazo por MSISDN inválido -->
+	<munit:test name="layout-msisdn-invalido-test" description="Rechaza MSISDN de 5 dígitos">
+		<munit:execution>
+			<munit:set-event>
+				<munit:payload value="#[{
+					proveedor: 'ALTAN', fechaConciliada: '2026-11-29', horaGeneracion: '100000',
+					estatusIncluidos: 'EXITOSA',
+					transacciones: [{
+						idTransaccion: 'TX002', msisdn: '12345', monto: 10.00,
+						fechaHora: '2026-11-29T10:00:00-06:00', autorizacion: 'AUT002',
+						sku: 'SKU002', estatus: 'EXITOSA'
+					}]
+				}]" mediaType="application/java" />
+			</munit:set-event>
+			<flow-ref name="aplicar-layout-flow" />
+		</munit:execution>
+		<munit:validation>
+			<munit-tools:assert-that expression="#[payload.escritos]" is="#[MunitTools::equalTo(0)]" />
+			<munit-tools:assert-that expression="#[payload.rechazados]" is="#[MunitTools::equalTo(1)]" />
+		</munit:validation>
+	</munit:test>
+
+	<!-- Filtro de estatus: solo EXITOSA -->
+	<munit:test name="layout-filtro-estatus-test" description="Solo incluye estatus permitido">
+		<munit:execution>
+			<munit:set-event>
+				<munit:payload value="#[{
+					proveedor: 'ALTAN', fechaConciliada: '2026-11-29', horaGeneracion: '100000',
+					estatusIncluidos: 'EXITOSA',
+					transacciones: [
+						{idTransaccion: 'TX001', msisdn: '5512345678', monto: 10.00, fechaHora: '2026-11-29T10:00:00-06:00', autorizacion: 'AUT001', sku: 'SKU001', estatus: 'EXITOSA'},
+						{idTransaccion: 'TX002', msisdn: '5512345679', monto: 20.00, fechaHora: '2026-11-29T11:00:00-06:00', autorizacion: 'AUT002', sku: 'SKU002', estatus: 'PENDIENTE'}
+					]
+				}]" mediaType="application/java" />
+			</munit:set-event>
+			<flow-ref name="aplicar-layout-flow" />
+		</munit:execution>
+		<munit:validation>
+			<munit-tools:assert-that expression="#[payload.escritos]" is="#[MunitTools::equalTo(1)]" />
+			<munit-tools:assert-that expression="#[payload.importeTotal]" is="#[MunitTools::equalTo(10.00)]" />
+		</munit:validation>
+	</munit:test>
+
+	<!-- ============================================================ -->
+	<!-- BLOQUE 3: PRUEBAS DE conciliacion-flow (la más importante)  -->
+	<!-- ============================================================ -->
+
+	<munit:test name="conciliacion-flow-happy-path-test"
+		description="Ejecuta conciliacion-flow con un proveedor, 1 página, y verifica totales">
+
+		<munit:behavior>
+			<!-- Mock: consulta del id del proveedor -->
+			<munit-tools:mock-when processor="db:select">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:name" whereValue="#['Select']" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[[{id_proveedor: 1}]]" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+
+			<!-- Mock: HTTP transacciones -->
+			<munit-tools:mock-when processor="http:request">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:name" whereValue="#['Request_Transacciones']" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[{
+						data: [{idTransaccion: 'TX001', msisdn: '5512345678', monto: 100.00,
+							fechaHora: '2026-11-29T14:35:07-06:00', autorizacion: '884213',
+							sku: 'R100', puntoVenta: 'TDA0457', estatus: 'EXITOSA'}],
+						pagination: {totalPages: 1}
+					}]" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+
+			<!-- Mock: HTTP archivos (INICIAR, AGREGAR, FINALIZAR) -->
+			<munit-tools:mock-when processor="http:request">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:name" whereValue="#['Enviar bloque de archivo']" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload value="#['OK']" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+			<munit-tools:mock-when processor="http:request">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:name" whereValue="#['Finalizar archivo']" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload value="#['OK']" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+
+			<!-- Mock: db:update final -->
+			<munit-tools:mock-when processor="db:update">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:name" whereValue="#['Update']" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[1]" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<munit:set-event>
+				<munit:payload value="#[{
+					idEjecucion: 'EXEC-001',
+					fecha: '2026-11-29',
+					proveedores: ['ALTAN']
+				}]" mediaType="application/java" />
+			</munit:set-event>
+			<flow-ref name="conciliacion-flow" />
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that expression="#[vars.totalEscritos]"
+				is="#[MunitTools::equalTo(1)]" message="Debe haber escrito 1 transacción" />
+			<munit-tools:assert-that expression="#[vars.totalLeidos]"
+				is="#[MunitTools::equalTo(1)]" message="Debe haber leído 1 transacción" />
+			<munit-tools:assert-that expression="#[vars.nombreArchivo]"
+				is="#[MunitTools::equalTo('ALTAN_CONC_20261129.csv')]" />
+		</munit:validation>
+	</munit:test>
+
+
+	<munit:test name="conciliacion-flow-error-proveedor-test"
+		description="Un fallo en HTTP no debe romper la prueba; el try lo captura">
+
+		<munit:behavior>
+			<munit-tools:mock-when processor="db:select">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:name" whereValue="#['Select']" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[[{id_proveedor: 1}]]" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+
+			<munit-tools:mock-when processor="http:request">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:name" whereValue="#['Request_Transacciones']" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:error typeId="#['HTTP:INTERNAL_SERVER_ERROR']" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+			
+			<munit-tools:mock-when processor="http:request">
+				    <munit-tools:with-attributes>
+				        <munit-tools:with-attribute
+				            attributeName="doc:name"
+				            whereValue="#['Enviar alerta Teams']"/>
+				    </munit-tools:with-attributes>
+				    <munit-tools:then-return>
+				        <munit-tools:payload value="#['OK']"/>
+				    </munit-tools:then-return>
+				</munit-tools:mock-when>
+
+			<munit-tools:mock-when processor="db:update">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:name" whereValue="#['Registrar proveedor ERROR']" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[1]" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<munit:set-event>
+				<munit:payload value="#[{
+					idEjecucion: 'EXEC-002',
+					fecha: '2026-11-29',
+					proveedores: ['ALTAN']
+				}]" mediaType="application/java" />
+			</munit:set-event>
+			<flow-ref name="conciliacion-flow" />
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that expression="#[vars.totalEscritos default 0]"
+				is="#[MunitTools::equalTo(0)]" message="No debe haber escritos" />
+		</munit:validation>
+	</munit:test>
+
+	<munit:test name="post-recargas-flow-test" description="Acepta una solicitud de conciliación">
+
+		<munit:behavior>
+			<!-- Mock del flujo registrar-ejecucion-flow vía sus procesadores internos -->
+			<munit-tools:mock-when processor="db:select">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:name" whereValue="#['Consultar proveedor']" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[[{id_proveedor: 1}]]" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+			<munit-tools:mock-when processor="db:insert">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:name" whereValue="#['Registrar en bitácora']" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[{}]" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+			<munit-tools:mock-when processor="vm:publish">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="queueName" whereValue="#['conciliacionQueue']" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[payload]" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<munit:set-event>
+				<munit:payload value="#[{
+					fecha: '2026-12-02',
+					proveedores: ['ALTAN']
+				}]" mediaType="application/java" />
+			</munit:set-event>
+			<flow-ref name="post-recargasFlow" />
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that expression="#[payload.estado]"
+				is="#[MunitTools::equalTo('ACEPTADA')]" />
+			<munit-tools:assert-that expression="#[payload.mensaje]"
+				is="#[MunitTools::equalTo('La conciliacion fue aceptada para procesamiento')]" />
+			<munit-tools:assert-that expression="#[sizeOf(payload.idEjecucion as String)]"
+				is="#[MunitTools::equalTo(36)]" />
+			<munit-tools:assert-that expression="#[vars.httpStatus]" is="#[MunitTools::equalTo(202)]" />
+		</munit:validation>
+	</munit:test>
+
+	<munit:test name="consultar-conciliacion-existente-test" description="Consulta una ejecución existente">
+
+		<munit:behavior>
+			<munit-tools:mock-when processor="db:select">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:name" whereValue="#['Select']" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[[{
+						id_ejecucion: 'TEST-GET-001', proveedor: 'ALTAN',
+						fecha_conciliada: '2026-11-29', estado: 'COMPLETADA',
+						leidos: 100, escritos: 90, rechazados: 10, importe_total: 900.00,
+						archivo: 'ALTAN.csv', inicio: '2026-11-29T10:00:00',
+						fin: '2026-11-29T10:01:00', duracion_segundos: 60
+					}]]" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<munit:set-event>
+				<munit:attributes value="#[{uriParams: {idEjecucion: 'TEST-GET-001'}}]" />
+			</munit:set-event>
+			<flow-ref name="get-conciliacionFlow" />
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that expression="#[payload.idEjecucion]"
+				is="#[MunitTools::equalTo('TEST-GET-001')]" />
+			<munit-tools:assert-that expression="#[payload.proveedores[0].proveedor]"
+				is="#[MunitTools::equalTo('ALTAN')]" />
+			<munit-tools:assert-that expression="#[payload.proveedores[0].escritos]"
+				is="#[MunitTools::equalTo(90)]" />
+		</munit:validation>
+	</munit:test>
+
+	<munit:test name="consultar-conciliacion-inexistente-test" description="Consulta una ejecución que no existe">
+
+		<munit:behavior>
+			<munit-tools:mock-when processor="db:select">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute attributeName="doc:name" whereValue="#['Select']" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[[]]" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<munit:set-event>
+				<munit:attributes value="#[{uriParams: {idEjecucion: 'NO-EXISTE'}}]" />
+			</munit:set-event>
+			<flow-ref name="get-conciliacionFlow" />
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that expression="#[payload.mensaje]"
+				is="#[MunitTools::equalTo('No se encontró la ejecución')]" />
+		</munit:validation>
+	</munit:test>
+	
+	
+<munit:test name="procesar-pagina-valida-test"
+    description="Procesa una página válida e inicia el archivo principal">
+
+    <munit:behavior>
+        <munit-tools:mock-when processor="http:request">
+            <munit-tools:with-attributes>
+                <munit-tools:with-attribute
+                    attributeName="doc:name"
+                    whereValue="#['Enviar bloque de archivo']" />
+            </munit-tools:with-attributes>
+            <munit-tools:then-return>
+                <munit-tools:payload value="#['OK']" />
+            </munit-tools:then-return>
+        </munit-tools:mock-when>
+    </munit:behavior>
+
+    <munit:execution>
+        <munit:set-event>
+            <munit:payload value="#[{}]" mediaType="application/java" />
+        </munit:set-event>
+
+        <set-variable variableName="proveedorActual" value="#['ALTAN']" />
+        <set-variable variableName="fechaConciliada" value="#['2026-11-29']" />
+        <set-variable variableName="horaGeneracion" value="#['100000']" />
+        <set-variable variableName="idEjecucion" value="#['EXEC-PAGE-001']" />
+        <set-variable variableName="nombreArchivo" value="#['ALTAN_CONC_20261129.csv']" />
+        <set-variable variableName="nombreArchivoRechazos" value="#['ALTAN_RECHAZOS_20261129.csv']" />
+        <set-variable variableName="rechazosIniciados" value="#[false]" />
+        <set-variable variableName="esPrimeraPagina" value="#[true]" />
+        <set-variable variableName="paginaActual" value="#[1]" />
+        <set-variable variableName="totalLeidos" value="#[0]" />
+        <set-variable variableName="totalEscritos" value="#[0]" />
+        <set-variable variableName="totalRechazados" value="#[0]" />
+        <set-variable variableName="totalImporte" value="#[0.0]" />
+
+        <set-variable variableName="respuestaPagina"
+            value="#[{
+                data: [{
+                    idTransaccion: 'TX001',
+                    msisdn: '5512345678',
+                    monto: 10.50,
+                    fechaHora: '2026-11-29T10:00:00-06:00',
+                    autorizacion: 'AUT001',
+                    sku: 'SKU001',
+                    estatus: 'EXITOSA'
+                }]
+            }]" />
+
+        <flow-ref name="procesar-pagina-flow" />
+    </munit:execution>
+
+    <munit:validation>
+        <munit-tools:assert-that
+            expression="#[vars.totalLeidos]"
+            is="#[MunitTools::equalTo(1)]" />
+
+        <munit-tools:assert-that
+            expression="#[vars.totalEscritos]"
+            is="#[MunitTools::equalTo(1)]" />
+
+        <munit-tools:assert-that
+            expression="#[vars.totalRechazados]"
+            is="#[MunitTools::equalTo(0)]" />
+
+        <munit-tools:verify-call processor="http:request" times="1">
+            <munit-tools:with-attributes>
+                <munit-tools:with-attribute
+                    attributeName="doc:name"
+                    whereValue="#['Enviar bloque de archivo']" />
+            </munit-tools:with-attributes>
+        </munit-tools:verify-call>
+    </munit:validation>
+</munit:test>
+	
+	
+<munit:test name="procesar-pagina-con-rechazos-test"
+    description="Procesa transacciones rechazadas y agrega al archivo de rechazos">
+
+    <munit:behavior>
+        <munit-tools:mock-when processor="http:request">
+            <munit-tools:with-attributes>
+                <munit-tools:with-attribute
+                    attributeName="doc:name"
+                    whereValue="#['Enviar rechazos']" />
+            </munit-tools:with-attributes>
+            <munit-tools:then-return>
+                <munit-tools:payload value="#['OK']" />
+            </munit-tools:then-return>
+        </munit-tools:mock-when>
+
+        <munit-tools:mock-when processor="http:request">
+            <munit-tools:with-attributes>
+                <munit-tools:with-attribute
+                    attributeName="doc:name"
+                    whereValue="#['Enviar bloque de archivo']" />
+            </munit-tools:with-attributes>
+            <munit-tools:then-return>
+                <munit-tools:payload value="#['OK']" />
+            </munit-tools:then-return>
+        </munit-tools:mock-when>
+    </munit:behavior>
+
+    <munit:execution>
+        <munit:set-event>
+            <munit:payload value="#[{}]" mediaType="application/java" />
+        </munit:set-event>
+
+        <set-variable variableName="proveedorActual" value="#['ALTAN']" />
+        <set-variable variableName="fechaConciliada" value="#['2026-11-29']" />
+        <set-variable variableName="horaGeneracion" value="#['100000']" />
+        <set-variable variableName="idEjecucion" value="#['EXEC-PAGE-002']" />
+        <set-variable variableName="nombreArchivo" value="#['ALTAN_CONC_20261129.csv']" />
+        <set-variable variableName="nombreArchivoRechazos" value="#['ALTAN_RECHAZOS_20261129.csv']" />
+        <set-variable variableName="rechazosIniciados" value="#[true]" />
+        <set-variable variableName="esPrimeraPagina" value="#[false]" />
+        <set-variable variableName="paginaActual" value="#[2]" />
+        <set-variable variableName="totalLeidos" value="#[1]" />
+        <set-variable variableName="totalEscritos" value="#[1]" />
+        <set-variable variableName="totalRechazados" value="#[0]" />
+        <set-variable variableName="totalImporte" value="#[10.50]" />
+
+        <set-variable variableName="respuestaPagina"
+            value="#[{
+                data: [{
+                    idTransaccion: 'TX002',
+                    msisdn: '12345',
+                    monto: 20.00,
+                    fechaHora: '2026-11-29T11:00:00-06:00',
+                    autorizacion: 'AUT002',
+                    sku: 'SKU002',
+                    estatus: 'EXITOSA'
+                }]
+            }]" />
+
+        <flow-ref name="procesar-pagina-flow" />
+    </munit:execution>
+
+    <munit:validation>
+        <munit-tools:assert-that
+            expression="#[vars.totalLeidos]"
+            is="#[MunitTools::equalTo(2)]" />
+
+        <munit-tools:assert-that
+            expression="#[vars.totalRechazados]"
+            is="#[MunitTools::equalTo(1)]" />
+
+        <munit-tools:assert-that
+            expression="#[vars.totalEscritos]"
+            is="#[MunitTools::equalTo(1)]" />
+
+        <munit-tools:assert-that
+            expression="#[vars.rechazosIniciados]"
+            is="#[MunitTools::equalTo(true)]" />
+
+        <munit-tools:verify-call processor="http:request" times="1">
+            <munit-tools:with-attributes>
+                <munit-tools:with-attribute
+                    attributeName="doc:name"
+                    whereValue="#['Enviar rechazos']" />
+            </munit-tools:with-attributes>
+        </munit-tools:verify-call>
+
+        <munit-tools:verify-call processor="http:request" times="1">
+            <munit-tools:with-attributes>
+                <munit-tools:with-attribute
+                    attributeName="doc:name"
+                    whereValue="#['Enviar bloque de archivo']" />
+            </munit-tools:with-attributes>
+        </munit-tools:verify-call>
+    </munit:validation>
+</munit:test>
+	
+	<munit:test name="api-get-conciliacion-flow-test"
+    description="Cubre la ruta GET generada por APIKit">
+
+    <munit:behavior>
+        <munit-tools:mock-when processor="db:select">
+            <munit-tools:with-attributes>
+                <munit-tools:with-attribute
+                    attributeName="doc:name"
+                    whereValue="#['Select']" />
+            </munit-tools:with-attributes>
+            <munit-tools:then-return>
+                <munit-tools:payload value="#[[
+                    {
+                        id_ejecucion: 'API-GET-001',
+                        proveedor: 'ALTAN',
+                        fecha_conciliada: '2026-11-29',
+                        estado: 'COMPLETADA',
+                        leidos: 100,
+                        escritos: 90,
+                        rechazados: 10,
+                        importe_total: 900.00,
+                        archivo: 'ALTAN.csv',
+                        inicio: '2026-11-29T10:00:00',
+                        fin: '2026-11-29T10:01:00',
+                        duracion_segundos: 60
+                    }
+                ]]" />
+            </munit-tools:then-return>
+        </munit-tools:mock-when>
+    </munit:behavior>
+
+    <munit:execution>
+        <munit:set-event>
+            <munit:attributes value="#[{
+                uriParams: {
+                    idEjecucion: 'API-GET-001'
+                }
+            }]" />
+        </munit:set-event>
+
+        <flow-ref name="get:\conciliaciones\(idEjecucion):recargas-recon-papi-config" />
+    </munit:execution>
+
+    <munit:validation>
+        <munit-tools:assert-that
+            expression="#[payload.idEjecucion]"
+            is="#[MunitTools::equalTo('API-GET-001')]" />
+    </munit:validation>
+</munit:test>
+
+
+	
+<munit:test name="api-post-conciliaciones-flow-test"
+    description="Cubre la ruta POST generada por APIKit">
+
+    <munit:behavior>
+
+        <munit-tools:mock-when processor="db:select">
+            <munit-tools:with-attributes>
+                <munit-tools:with-attribute
+                    attributeName="doc:name"
+                    whereValue="#['Consultar proveedor']" />
+            </munit-tools:with-attributes>
+            <munit-tools:then-return>
+                <munit-tools:payload value="#[[{id_proveedor: 1}]]" />
+            </munit-tools:then-return>
+        </munit-tools:mock-when>
+
+        <munit-tools:mock-when processor="db:insert">
+            <munit-tools:with-attributes>
+                <munit-tools:with-attribute
+                    attributeName="doc:name"
+                    whereValue="#['Registrar en bitácora']" />
+            </munit-tools:with-attributes>
+            <munit-tools:then-return>
+                <munit-tools:payload value="#[{}]" />
+            </munit-tools:then-return>
+        </munit-tools:mock-when>
+
+        <munit-tools:mock-when processor="vm:publish">
+            <munit-tools:with-attributes>
+                <munit-tools:with-attribute
+                    attributeName="queueName"
+                    whereValue="#['conciliacionQueue']" />
+            </munit-tools:with-attributes>
+            <munit-tools:then-return>
+                <munit-tools:payload value="#[payload]" />
+            </munit-tools:then-return>
+        </munit-tools:mock-when>
+
+    </munit:behavior>
+
+    <munit:execution>
+        <munit:set-event>
+            <munit:payload value="#[{
+                fecha: '2026-12-02',
+                proveedores: ['ALTAN']
+            }]" mediaType="application/java" />
+        </munit:set-event>
+
+        <flow-ref name="post:\conciliaciones:application\json:recargas-recon-papi-config" />
+    </munit:execution>
+
+    <munit:validation>
+        <munit-tools:assert-that
+            expression="#[payload.estado]"
+            is="#[MunitTools::equalTo('ACEPTADA')]" />
+
+        <munit-tools:assert-that
+            expression="#[vars.httpStatus]"
+            is="#[MunitTools::equalTo(202)]" />
+    </munit:validation>
+
+</munit:test>
+	
+
+	
+<munit:test name="consumir-conciliaciones-flow-test"
+    description="Valida la recepción de una conciliación por VM">
+
+    <munit:enable-flow-sources>
+        <munit:enable-flow-source value="consumir-conciliaciones-flow"/>
+    </munit:enable-flow-sources>
+
+    <munit:behavior>
+        <munit-tools:mock-when processor="mule:flow-ref">
+            <munit-tools:with-attributes>
+                <munit-tools:with-attribute
+                    attributeName="name"
+                    whereValue="#['conciliacion-flow']"/>
+            </munit-tools:with-attributes>
+            <munit-tools:then-return>
+                <munit-tools:payload value="#[payload]"/>
+            </munit-tools:then-return>
+        </munit-tools:mock-when>
+    </munit:behavior>
+
+    <munit:execution>
+        <munit:set-event>
+            <munit:payload
+                value="#[{idEjecucion: 'TEST-VM-001', fecha: '2026-12-04', proveedores: []}]"
+                mediaType="application/java"/>
+        </munit:set-event>
+
+        <vm:publish config-ref="VM_Config"
+            queueName="conciliacionQueue">
+            <vm:content><![CDATA[#[payload]]]></vm:content>
+        </vm:publish>
+    </munit:execution>
+
+    <munit:validation>
+        <munit-tools:verify-call processor="mule:flow-ref" times="1">
+            <munit-tools:with-attributes>
+                <munit-tools:with-attribute
+                    attributeName="name"
+                    whereValue="#['conciliacion-flow']"/>
+            </munit-tools:with-attributes>
+        </munit-tools:verify-call>
+    </munit:validation>
+
+</munit:test>
+
+
+<munit:test name="api-console-test"
+    description="Valida que la consola APIKit responda correctamente">
+
+    <munit:enable-flow-sources>
+        <munit:enable-flow-source value="recargas-recon-papi-console"/>
+    </munit:enable-flow-sources>
+
+    <munit:execution>
+        <http:request
+            config-ref="HTTP_Request_config_test"
+            method="GET"
+            path="/console/"/>
+    </munit:execution>
+
+    <munit:validation>
+        <munit-tools:assert-that
+            expression="#[attributes.statusCode]"
+            is="#[MunitTools::equalTo(200)]"/>
+    </munit:validation>
+
+</munit:test>
+
+<munit:test name="api-main-method-not-allowed-test"
+    description="Valida el manejo de métodos HTTP no permitidos">
+
+    <munit:enable-flow-sources>
+        <munit:enable-flow-source value="recargas-recon-papi-main"/>
+    </munit:enable-flow-sources>
+
+    <munit:execution>
+        <http:request
+            config-ref="HTTP_Request_config_test"
+            method="PUT"
+            path="/api/conciliaciones"/>
+    </munit:execution>
+
+    <munit:validation>
+        <munit-tools:assert-that
+            expression="#[attributes.statusCode]"
+            is="#[MunitTools::equalTo(405)]"
+            message="APIKit debe responder HTTP 405"/>
+    </munit:validation>
+
+</munit:test>
+
+	
+
+<munit:test name="scheduler-flow-test"
+    description="Valida la ejecución de la conciliación programada">
+
+    <munit:behavior>
+
+        <munit-tools:mock-when processor="mule:flow-ref">
+            <munit-tools:with-attributes>
+                <munit-tools:with-attribute
+                    attributeName="name"
+                    whereValue="#['registrar-ejecucion-flow']"/>
+            </munit-tools:with-attributes>
+            <munit-tools:then-return>
+                <munit-tools:payload value="#[payload]"/>
+            </munit-tools:then-return>
+        </munit-tools:mock-when>
+
+        <munit-tools:mock-when processor="mule:flow-ref">
+            <munit-tools:with-attributes>
+                <munit-tools:with-attribute
+                    attributeName="name"
+                    whereValue="#['conciliacion-flow']"/>
+            </munit-tools:with-attributes>
+            <munit-tools:then-return>
+                <munit-tools:payload value="#[payload]"/>
+            </munit-tools:then-return>
+        </munit-tools:mock-when>
+
+    </munit:behavior>
+
+    <munit:execution>
+        <flow-ref name="ejecutar-conciliacion-programada-subflow"/>
+    </munit:execution>
+
+</munit:test>
+
+
+<munit:test name="api-main-not-found-test"
+    description="Valida el manejo de rutas inexistentes en APIKit">
+
+    <munit:enable-flow-sources>
+        <munit:enable-flow-source value="recargas-recon-papi-main"/>
+    </munit:enable-flow-sources>
+
+    <munit:execution>
+        <http:request
+            config-ref="HTTP_Request_config_test"
+            method="GET"
+            path="/api/no-existe"/>
+    </munit:execution>
+
+    <munit:validation>
+        <munit-tools:assert-that
+            expression="#[attributes.statusCode]"
+            is="#[MunitTools::equalTo(404)]"/>
+    </munit:validation>
+
+</munit:test>
+
+
+<munit:test name="api-main-not-acceptable-test"
+    description="Valida el manejo de encabezados Accept no compatibles">
+
+    <munit:enable-flow-sources>
+        <munit:enable-flow-source value="recargas-recon-papi-main"/>
+    </munit:enable-flow-sources>
+
+    <munit:execution>
+        <http:request
+            config-ref="HTTP_Request_config_test"
+            method="GET"
+            path="/api/conciliaciones/TEST-406">
+            <http:headers><![CDATA[#[{
+                'Accept': 'application/xml'
+            }]]]></http:headers>
+        </http:request>
+    </munit:execution>
+
+    <munit:validation>
+        <munit-tools:assert-that
+            expression="#[attributes.statusCode]"
+            is="#[MunitTools::equalTo(406)]"
+            message="APIKit debe responder HTTP 406"/>
+    </munit:validation>
+
+</munit:test>
+
+	
+
+<munit:test name="api-main-unsupported-media-type-test"
+    description="Valida el manejo de Content-Type no soportado">
+
+    <munit:enable-flow-sources>
+        <munit:enable-flow-source value="recargas-recon-papi-main"/>
+    </munit:enable-flow-sources>
+
+    <munit:execution>
+        <http:request config-ref="HTTP_Request_config_test"
+    method="POST"
+    path="/api/conciliaciones">
+
+    <http:body><![CDATA[#[ '{json-invalido' ]]]></http:body>
+
+    <http:headers><![CDATA[#[{
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
+    }]]]></http:headers>
+
+</http:request>
+    </munit:execution>
+
+    <munit:validation>
+        <munit-tools:assert-that
+            expression="#[attributes.statusCode]"
+            is="#[MunitTools::equalTo(415)]"
+            message="APIKit debe responder HTTP 415"/>
+    </munit:validation>
+
+</munit:test>
+
+		<flow name="aplicar-layout-flow">
+		    <ee:transform>
+		        <ee:message>
+		            <ee:set-payload><![CDATA[%dw 2.0
+		import dispatcher from dwl::dispatcher
+		output application/java
+		---
+		dispatcher(payload)
+		]]></ee:set-payload>
+		        </ee:message>
+		    </ee:transform>
+		</flow>
+</mule>

@@ -1,26 +1,3 @@
-proveedores:
-  activos: 
-    - ALTAN
-    - DIRI
-    - VIRGIN
-    - ATT
-    - MTCENTER
-  
-
-layout:
-  ALTAN: altan
-  DIRI: diri
-  VIRGIN: virgin
-  ATT: att
-  MTCENTER: mtcenter
-
-estatus:
-  ALTAN: EXITOSA
-  DIRI: EXITOSA,REVERSADA
-  VIRGIN: EXITOSA,FALLIDA,REVERSADA
-  ATT: EXITOSA
-  MTCENTER: EXITOSA,REVERSADA
-
 transacciones:
   sapi:
     host: localhost
@@ -37,10 +14,12 @@ scheduler:
   cron: "0 0 2 * * ?"
   timezone: America/Mexico_City
   
+teams:
+  webhook:
+    host: default18efa1bb9e1d4c89bc6f75baf005be.b9.environment.api.powerplatform.com
+    port: "443"
   
 mysql:
   host: "localhost"
   port: "3306"
-  user: "recon"
-  password: "recon123"
   database: "recargas"
