@@ -10,7 +10,7 @@ fun dispatcher(payload) =
             transacciones: payload.transacciones default [],
             fechaConciliada: payload.fechaConciliada,
             horaGeneracion: payload.horaGeneracion default "",
-            estatusIncluidos: payload.estatusIncluidos default []
+            estatusIncluidos: payload.estatusIncluidos default ""
         }
         var generador = obtenerGenerador(proveedor)
         ---

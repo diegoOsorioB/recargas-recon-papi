@@ -5,13 +5,15 @@ import * from dwl::diri
 import * from dwl::virgin
 import * from dwl::att
 import * from dwl::mtcenter
+import * from dwl::testel
 
 var generadores = {
     ALTAN: generarArchivoAltan,
     DIRI: generarArchivoDiri,
     VIRGIN: generarArchivoVirgin,
     ATT: generarArchivoATT,
-    MTCENTER: generarArchivoMTCenter
+    MTCENTER: generarArchivoMTCenter,
+    TESTEL: generarArchivoTESTEL
 }
 
 var generadoresFooter = {
@@ -19,7 +21,8 @@ var generadoresFooter = {
     DIRI: generarFooterDiri,
     VIRGIN: generarFooterVirgin,
     ATT: generarFooterATT,
-    MTCENTER: generarFooterMTCenter
+    MTCENTER: generarFooterMTCenter,
+    TESTEL: generarFooterTESTEL
 }
 
 fun obtenerGenerador(proveedor) =

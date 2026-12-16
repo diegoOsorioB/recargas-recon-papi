@@ -85,6 +85,19 @@ fun fmtFechaLocal(dt: DateTime): String =
         format: "yyyy-MM-dd"
     }
 
-fun filtrarEstatus(txs: Array, incluidos: String): Array =
-    txs filter (t) ->
-        (incluidos splitBy ",") contains t.estatus
+
+fun filtrarEstatus(txs: Array, incluidos: Any): Array =
+    do {
+        var listaEstatus =
+            if (incluidos is Array)
+                incluidos
+            else if (incluidos is String)
+                incluidos splitBy ","
+            else
+                []
+        ---
+        txs filter (t) ->
+            (listaEstatus map ((e) -> trim(e as String)))
+                contains (t.estatus as String)
+    }
+

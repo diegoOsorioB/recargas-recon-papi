@@ -237,4 +237,5 @@ type: string]]></types:shape>
       </types:output-event>
     </types:processor-declaration>
   </types:enrichment>
+  <types:enrichment select="#475d4062-181b-43cd-9343-4112678b7f1b"/>
 </types:mule>

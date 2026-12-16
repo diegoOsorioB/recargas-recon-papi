@@ -28,15 +28,27 @@ payload.correlationId default correlationId]"
 
 		<set-variable variableName="fechaConciliada"
 			value="#[payload.fecha]" doc:name="fechaConciliada"/>
-
-		<set-variable variableName="proveedores"
-			value="#[(&#10;            message.payload.proveedores&#10;            default (p('proveedores.activos') splitBy ',')&#10;        ) map ((item) -&gt; upper(trim(item as String)))]" doc:name="proveedores"/>
-
+		<!-- [STUDIO:"proveedores"]<set-variable variableName="proveedores"
+			value="#[(&#10;            message.payload.proveedores&#10;            default (p('proveedores.activos') splitBy ',')&#10;        ) map ((item) -&gt; upper(trim(item as String)))&#93;" doc:name="proveedores"/> [STUDIO] -->
+		<ee:transform doc:name="Transform Message" doc:id="65fd2ab2-cc9e-4a9e-961e-efa507212822" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="proveedores" ><![CDATA[%dw 2.0
+output application/java
+var lista =
+    message.payload.proveedores
+    default (p('proveedores.activos') splitBy ',')
+---
+lista map ((item) -> upper(trim(item as String)))]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
 		<foreach collection="#[vars.proveedores]"
 			doc:name="Registrar proveedores">
 
 			<set-variable variableName="proveedorActual"
-				value="#[payload]" />
+				value="#[payload]" doc:name="proveedorActual"/>
+		<try doc:name="Registrar proveedor">
 
 			<db:select config-ref="Database_Config"
 				doc:name="Consultar proveedor">
@@ -55,7 +67,9 @@ payload.correlationId default correlationId]"
 
 			</db:select>
 
-			<ee:transform doc:name="Obtener ID proveedor">
+			<choice doc:name="Choice" doc:id="66ddec1d-816b-49bc-9132-ee0f445c5e2d" >
+				<when expression="#[!isEmpty(payload)]">
+					<ee:transform doc:name="Obtener ID proveedor">
 				<ee:message>
 					<ee:set-payload><![CDATA[
 %dw 2.0
@@ -69,9 +83,12 @@ else
                 ]]></ee:set-payload>
 				</ee:message>
 			</ee:transform>
-
-			<set-variable variableName="idProveedor"
-				value="#[payload]" />
+					<set-variable variableName="idProveedor" value="#[payload]" doc:name="idProveedor" />
+				</when>
+				<otherwise >
+					<raise-error doc:name="Raise error" doc:id="5dbed099-df19-4a15-b22b-6712b5c3e229" type="APP:NOT_FOUND" description="No se encoontro el proveedor"/>
+				</otherwise>
+			</choice>
 
 
 
@@ -116,13 +133,21 @@ else
                 proveedor: vars.proveedorActual,
                 estado: 'EN_PROCESO'
             }]" />
+				<error-handler >
+					<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="3dc56d6e-8803-4db8-bdc9-c0af27565966" type="APP:NOT_FOUND">
+						<logger level="ERROR" doc:name="Proveedor no encontrado" doc:id="44ab6882-dfda-41ae-9a60-0226126fc472" message="#[output application/json&#10;            ---&#10;            {&#10;                event: 'ERROR_REGISTRO_PROVEEDOR',&#10;                idEjecucion: vars.idEjecucion,&#10;                correlationId: vars.correlationIdTrace,&#10;                proveedor: vars.proveedorActual,&#10;                error: error.description&#10;            }]"/>
+					</on-error-continue>
+				</error-handler>
+            
 
+</try>
 		</foreach>
 
 		<set-payload value="#[vars.solicitudConciliacion]"
 			doc:name="Restaurar payload" />
 
-	</flow>
+	
+</flow>
 
 	<flow name="consumir-conciliaciones-flow">
 
@@ -154,13 +179,19 @@ payload.correlationId default correlationId]" doc:name="correlationIdTrace" doc:
 		<set-variable variableName="horaGeneracion"
 			value="#[now() >> 'America/Mexico_City' as String {format:'yyyyMMddHHmmss'}]"
 			doc:name="horaGeneracion" />
-
-		<set-variable variableName="proveedores"
-			value="#[(&#10;            message.payload.proveedores&#10;            default (p('proveedores.activos') splitBy ',')&#10;        ) map ((item) -&gt; upper(trim(item as String)))]"
-			doc:name="proveedores" />
-		<logger level="INFO" doc:name="Logger1"
-			doc:id="10380425-c641-49df-ac85-b4a91e4a02fa"
-			message="#[{&#10;        proveedores: vars.proveedores,&#10;        tipo: typeOf(vars.proveedores)&#10;    }]" />
+		<ee:transform doc:name="Transform Message" doc:id="23d922ca-e61a-403d-bb34-b1423495bb01" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="proveedores" ><![CDATA[%dw 2.0
+output application/java
+var lista =
+    message.payload.proveedores
+    default (p('proveedores.activos') splitBy ',')
+---
+lista map ((item) -> upper(trim(item as String)))]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
 		<foreach collection="#[vars.proveedores]"
 			doc:name="Por cada proveedor">
 			<set-variable variableName="proveedorActual"
@@ -202,7 +233,20 @@ else
 				<set-variable variableName="totalImporte" value="#[0.0]" doc:name="totalImporte"/>
 					
 					<set-variable value="#[false]" doc:name="rechazosIniciados" doc:id="3c23d497-f3cd-497f-9b31-0c320fdf0dbc" variableName="rechazosIniciados"/>
-				<set-variable value="#[((vars.proveedorActual default '') as String)&#10;        ++ '_RECHAZOS_'&#10;        ++ (((vars.fechaConciliada default '') as String) replace '-' with '')&#10;        ++ '.csv']" doc:name="nombreArchivoRechazos" doc:id="5a9398e4-fade-4924-843f-289e94711733" variableName="nombreArchivoRechazos" />
+				<ee:transform doc:name="nombreArchivoRechazos" doc:id="6855141a-0323-4b15-aeb6-8b8c81ba074b" >
+					<ee:message >
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="nombreArchivoRechazos" ><![CDATA[%dw 2.0
+output application/java
+---
+((vars.proveedorActual default '') as String)
+    ++ '_RECHAZOS_'
+    ++ (((vars.fechaConciliada default '') as String) replace '-' with '')
+    ++ '.csv']]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<!-- [STUDIO:"nombreArchivoRechazos"]<set-variable value="#[((vars.proveedorActual default '') as String)&#10;        ++ '_RECHAZOS_'&#10;        ++ (((vars.fechaConciliada default '') as String) replace '-' with '')&#10;        ++ '.csv'&#93;" doc:name="nombreArchivoRechazos" doc:id="5a9398e4-fade-4924-843f-289e94711733" variableName="nombreArchivoRechazos" /> [STUDIO] -->
 				<ee:transform doc:name="Generar nombre de archivo">
     <ee:variables>
         <ee:set-variable variableName="nombreArchivo"><![CDATA[%dw 2.0
@@ -232,32 +276,43 @@ else
     extension]]></ee:set-variable>
     </ee:variables>
 </ee:transform>
-				<logger level="INFO" doc:name="Logger" doc:id="6ef89a2d-75c2-4115-a3c8-58db213a1515" message="INICIANDO CONSULTA DE TRANSACCIONES"/>
-				<until-successful
-    maxRetries="3"
-    millisBetweenRetries="1000"
+				<logger level="INFO" doc:name="Logger" doc:id="6ef89a2d-75c2-4115-a3c8-58db213a1515" message="#[output application/json
+    ---
+    {
+        event: 'INICIO_CONSULTA_TRANSACCIONES',
+        idEjecucion: vars.idEjecucion,
+        correlationId: vars.correlationIdTrace,
+        proveedor: vars.proveedorActual
+    }]"/>
+			<until-successful
+    maxRetries="${archivos.reintentos.max}"
+    millisBetweenRetries="${archivos.reintentos.esperaMs}"
     doc:name="Reintentar consulta de transacciones">
 
-    <logger level="INFO" doc:name="Logger" doc:id="d620963c-71f2-4f4c-8aca-ea819301ad87" message="INTENTO DE CONSULTA A TRANSACCIONES-SAPI" />
-					<http:request
+    <logger level="INFO"
+        message="#[output application/json&#10;    ---&#10;    {&#10;        event: 'INTENTO_CONSULTA_TRANSACCIONES',&#10;        idEjecucion: vars.idEjecucion,&#10;        correlationId: vars.correlationIdTrace,&#10;        proveedor: vars.proveedorActual,&#10;        pagina: vars.paginaActual&#10;    }]" />
+
+    <http:request
         config-ref="HTTP_Request_config_transacciones"
         path="${transacciones.sapi.path}"
         doc:name="Request_Transacciones">
-
-        <http:headers ><![CDATA[#[{
-
-    "x-correlation-id": vars.correlationIdTrace
-
+        
+        <http:headers><![CDATA[#[{
+  "x-correlation-id": vars.correlationIdTrace,
+  "client_id": p("secure::api.clientId"),
+    "client_secret": p("secure::api.clientSecret")
 }]]]></http:headers>
-						<http:query-params><![CDATA[#[{
+
+        <http:query-params><![CDATA[#[{
             proveedor: vars.proveedorActual,
             fecha: vars.fechaConciliada,
             page: 1,
-            pageSize: 1000
+            pageSize: 5000
         }]]]></http:query-params>
 
-    </http:request>
+        
 
+    </http:request>
 
 </until-successful>
 
@@ -280,40 +335,36 @@ else
         else []]"
 					doc:name="Recorrer páginas restantes">
 
-					<set-variable variableName="paginaActual"
-    value="#[payload]" />
-
-<http:request
+					<set-variable variableName="paginaActual" value="#[payload]" doc:name="paginaActual" />
+					<until-successful maxRetries="${archivos.reintentos.max}" doc:name="Until Successful" doc:id="ad4c2c97-fe43-4d6e-98ac-a1b60c6c4859" millisBetweenRetries="${archivos.reintentos.esperaMs}">
+						<http:request
     config-ref="HTTP_Request_config_transacciones"
     path="${transacciones.sapi.path}"
     doc:name="Consultar siguiente página">
+    
+        <http:headers><![CDATA[#[{
+    "x-correlation-id": vars.correlationIdTrace,
+	"client_id": p("secure::api.clientId"),
+    "client_secret": p("secure::api.clientSecret")
+    }]]]></http:headers>
 
-    <http:headers ><![CDATA[#[{
-
-    "x-correlation-id": vars.correlationIdTrace
-
-}]]]></http:headers>
-						<http:query-params><![CDATA[#[{
+    <http:query-params><![CDATA[#[{
         proveedor: vars.proveedorActual,
         fecha: vars.fechaConciliada,
         page: vars.paginaActual,
-        pageSize: 1000
+        pageSize: 5000
     }]]]></http:query-params>
+
+
 </http:request>
+					</until-successful>
+					<set-variable variableName="respuestaPagina" value="#[if (payload is String) read(payload, 'application/json') else payload]" doc:name="respuestaPagina" />
+					<set-variable variableName="esPrimeraPagina" value="#[false]" doc:name="esPrimeraPagina"/>
+					<flow-ref name="procesar-pagina-flow" doc:name="Procesar página actual" />
+					<logger level="INFO" doc:name="Avance de paginación" message="#[output application/json&#10;    ---&#10;    {&#10;        event: 'AVANCE_PAGINACION',&#10;        idEjecucion: vars.idEjecucion,&#10;        correlationId: vars.correlationIdTrace,&#10;        proveedor: vars.proveedorActual,&#10;        pagina: vars.paginaActual,&#10;        totalPaginas: vars.totalPaginas,&#10;        leidos: vars.totalLeidos,&#10;        escritos: vars.totalEscritos,&#10;        rechazados: vars.totalRechazados&#10;    }]" />
 
-<set-variable variableName="respuestaPagina"
-    value="#[if (payload is String) read(payload, 'application/json') else payload]" />
-
-<set-variable variableName="esPrimeraPagina" value="#[false]" />
-
-<flow-ref name="procesar-pagina-flow"
-    doc:name="Procesar página actual" />
-
-<logger level="INFO"
-    doc:name="Avance de paginación"
-    message="#[%dw 2.0&#10;output text/plain&#10;---&#10;'Proveedor: ' ++ (vars.proveedorActual as String)&#10;    ++ ' | Página: ' ++ (vars.paginaActual as String)&#10;    ++ '/' ++ (vars.totalPaginas as String)&#10;    ++ ' | Leídos: ' ++ (vars.totalLeidos as String)&#10;    ++ ' | Escritos: ' ++ (vars.totalEscritos as String)&#10;    ++ ' | Rechazados: ' ++ (vars.totalRechazados as String)]" />
-
-				</foreach>
+				
+</foreach>
 				
 <ee:transform doc:name="Transform Message" doc:id="8c77a8d0-6735-4e14-81ea-7038f6388f06" >
 					<ee:message >
@@ -348,18 +399,18 @@ output application/json
         ]]></ee:set-payload>
     </ee:message>
 </ee:transform>
-
-<http:request
-    config-ref="HTTP_Request_config_archivos"
-    method="POST"
-    path="${archivos.sapi.path}"
-    doc:name="Finalizar archivo" >
+    
+    <logger level="INFO" doc:name="Confirmar respuesta archivos-sapi" doc:id="0682544d-1daa-471d-96d4-5de803730739" message="#[output application/json&#10;    ---&#10;    {&#10;        event: 'RESPUESTA_ARCHIVOS_SAPI',&#10;        proveedor: vars.proveedorActual,&#10;        pagina: vars.paginaActual,&#10;        operacion: vars.operacionArchivo,&#10;        respuesta: payload&#10;    }]"/>
+				<until-successful maxRetries="${archivos.reintentos.max}" doc:name="Until Successful" doc:id="88a15815-fc33-48a4-96e0-8afd9487df06" millisBetweenRetries="${archivos.reintentos.esperaMs}">
+					<http:request config-ref="HTTP_Request_config_archivos" method="POST" path="${archivos.sapi.path}" doc:name="Finalizar archivo">
 <http:headers><![CDATA[#[{
-    "x-correlation-id": vars.correlationIdTrace
+    "x-correlation-id": vars.correlationIdTrace,
+    "client_id": p("secure::api.clientId"),
+    "client_secret": p("secure::api.clientSecret")
 }]]]></http:headers>
 				</http:request>
-    
-    <choice doc:name="Finalizar archivo de rechazos">
+				</until-successful>
+				<choice doc:name="Finalizar archivo de rechazos">
     <when expression="#[vars.rechazosIniciados]">
 
         <ee:transform doc:name="Preparar finalización de rechazos">
@@ -379,28 +430,36 @@ output application/json
                 ]]></ee:set-payload>
             </ee:message>
         </ee:transform>
+						<until-successful maxRetries="${archivos.reintentos.max}" doc:name="Until Successful" doc:id="1aef5db4-3dd2-4850-8cc1-2c1bc3ef228f" millisBetweenRetries="${archivos.reintentos.esperaMs}">
+							<http:request config-ref="HTTP_Request_config_archivos" method="POST" path="${archivos.sapi.path}" doc:name="Finalizar archivo de rechazos">
+							<http:headers><![CDATA[#[{
+    "x-correlation-id": vars.correlationIdTrace,
+    "client_id": p("secure::api.clientId"),
+    "client_secret": p("secure::api.clientSecret")
+}]]]></http:headers>
 
-        <http:request
-            config-ref="HTTP_Request_config_archivos"
-            method="POST"
-            path="${archivos.sapi.path}"
-            doc:name="Finalizar archivo de rechazos" >
-							<http:headers ><![CDATA[#[{
-    "x-correlation-id": vars.correlationIdTrace
-}
-]]]></http:headers>
 						</http:request>
+						</until-successful>
 
-    </when>
+    
+</when>
 </choice>
-				<logger
-    level="INFO"
-    doc:name="Total de transacciones"
-    message="#[%dw 2.0&#10;        output text/plain&#10;        ---&#10;        'PAGINACION TERMINADA | Proveedor: '&#10;        ++ (vars.proveedorActual as String)&#10;        ++ ' | Total páginas: ' ++ (vars.totalPaginas as String)&#10;        ++ ' | Leídos: ' ++ (vars.totalLeidos as String)&#10;        ++ ' | Escritos: ' ++ (vars.totalEscritos as String)&#10;        ++ ' | Rechazados: ' ++ (vars.totalRechazados as String)&#10;        ++ ' | Importe: ' ++ (vars.totalImporte as String)]" />
-
-				<db:update doc:name="Update"
-					doc:id="6723a320-b8a0-4545-b1bb-975cfc27fa96"
-					config-ref="Database_Config">
+				<logger level="INFO"
+    doc:name="Paginación terminada"
+    message="#[output application/json
+    ---
+    {
+        event: 'PAGINACION_TERMINADA',
+        idEjecucion: vars.idEjecucion,
+        correlationId: vars.correlationIdTrace,
+        proveedor: vars.proveedorActual,
+        totalPaginas: vars.totalPaginas,
+        leidos: vars.totalLeidos,
+        escritos: vars.totalEscritos,
+        rechazados: vars.totalRechazados,
+        importe: vars.totalImporte
+    }]"/>
+				<db:update doc:name="Update" doc:id="6723a320-b8a0-4545-b1bb-975cfc27fa96" config-ref="Database_Config">
 					<db:sql><![CDATA[UPDATE conciliacion_ejecucion
         SET
             leidos = :leidos,
@@ -424,15 +483,50 @@ output application/json
 				</db:update>
 				<logger level="INFO"
 					message="#[output application/json&#10;    ---&#10;    {&#10;        event: 'PROVEEDOR_OK',&#10;        idEjecucion: vars.idEjecucion,&#10;        correlationId: vars.correlationIdTrace,&#10;        proveedor: vars.proveedorActual,&#10;        archivo: vars.nombreArchivo&#10;    }]" />
-				<logger level="INFO" doc:name="Logger"
-					doc:id="9f59aa02-565d-4240-973e-0158051897ce"
-					message="****************************************************************************************************************************************************" />
 				<error-handler>
 					<on-error-continue type="ANY">
 
 						<set-variable value="#[error.description default 'Error desconocido']" doc:name="Set Variable" doc:id="88dbeeeb-9657-441e-af28-1a1d6c197eab" variableName="causaError" />
-						<db:update config-ref="Database_Config"
-							doc:name="Registrar proveedor ERROR">
+						<ee:transform doc:name="Transform Message" doc:id="475d4062-181b-43cd-9343-4112678b7f1b" >
+							<ee:message >
+							</ee:message>
+							<ee:variables >
+								<ee:set-variable variableName="categoriaError" ><![CDATA[%dw 2.0
+output application/java
+
+var tipo =
+    (error.errorType.namespace default "") ++ ":" ++
+    (error.errorType.identifier default "")
+
+var descripcion =
+    upper((error.description default "") as String)
+
+var causa =
+    upper((error.cause.message default "") as String)
+
+var textoError = descripcion ++ " " ++ causa
+
+---
+if (
+    tipo == "DB:CONNECTIVITY"
+    or tipo == "HTTP:TIMEOUT"
+    or tipo == "HTTP:CONNECTIVITY"
+    or tipo == "MULE:RETRY_EXHAUSTED"
+)
+    "TRANSITORIO"
+else if (
+    contains(textoError, "NO EXISTE EL PROVEEDOR")
+    or contains(textoError, "MSISDN")
+    or contains(textoError, "DATOS INVALIDOS")
+)
+    "DATOS"
+else
+    "CONFIGURACION"]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+						<set-variable value="#[vars.categoriaError ++ '_ERROR']" doc:name="codigoError" doc:id="75564331-62ce-4198-bcda-5b78dca87778" variableName="codigoError"/>
+						<try doc:name="Try" doc:id="6351b590-02c6-49dc-90b4-0cbd94c6970d" >
+							<db:update config-ref="Database_Config" doc:name="Registrar proveedor ERROR">
 
 							<db:sql><![CDATA[UPDATE conciliacion_ejecucion
 SET
@@ -448,39 +542,109 @@ WHERE id_ejecucion = :idEjecucion
             </db:input-parameters>
 
 						</db:update>
+							<error-handler >
+								<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="0cf82a23-222d-4454-851f-c08c7a74aa5c" type="ANY">
+									<logger level="INFO" doc:name="Logger" doc:id="0f2436de-5882-4a82-9e26-d5eb274a6958" message='"ERROR_REGISTRO_BITACORA: No se pudo actualizar el estado del proveedor en MySQL"'/>
+								</on-error-continue>
+							</error-handler>
+						</try>
 						<ee:transform doc:name="Transform Message" doc:id="314d522c-4301-4231-92c1-54c321fdb998">
 							<ee:message>
-								<ee:set-payload><![CDATA[%dw 2.0
+								<ee:set-payload><![CDATA[
+%dw 2.0
+import * from dw::core::Strings
 output application/json
+
+var ejecucion = (vars.idEjecucion default "N/A") as String
+var proveedor = (vars.proveedorActual default "N/A") as String
+var causa = (vars.causaError default "Error desconocido") as String
+var categoria = (vars.categoriaError default "N/A") as String
+var codigo = (vars.codigoError default "N/A") as String
+
+var causaCorta =
+    if (sizeOf(causa) > 500)
+        substring(causa, 0, 500) ++ "..."
+    else
+        causa
+
 ---
 {
     "type": "AdaptiveCard",
     "version": "1.4",
     "body": [
         {
+            "type": "Container",
+            "style": "attention",
+            "bleed": true,
+            "items": [
+                {
+                    "type": "TextBlock",
+                    "text": "ERROR EN CONCILIACIÓN",
+                    "weight": "Bolder",
+                    "size": "Large",
+                    "color": "Attention",
+                    "wrap": true
+                },
+                {
+                    "type": "TextBlock",
+                    "text": "Se presentó un problema durante el procesamiento de un proveedor.",
+                    "size": "Small",
+                    "isSubtle": true,
+                    "wrap": true
+                }
+            ]
+        },
+        {
             "type": "TextBlock",
-            "text": "ERROR EN CONCILIACIÓN",
+            "text": "DETALLES DE LA EJECUCIÓN",
             "weight": "Bolder",
-            "size": "Large",
-            "color": "Attention"
+            "size": "Medium",
+            "spacing": "Medium"
         },
         {
-            "type": "TextBlock",
-            "text": "Ejecución: " ++ ((vars.idEjecucion default "N/A") as String),
-            "wrap": true
+            "type": "FactSet",
+            "facts": [
+                {
+                    "title": "Ejecución:",
+                    "value": ejecucion
+                },
+                {
+                    "title": "Proveedor:",
+                    "value": proveedor
+                },
+                {
+                    "title": "Categoría:",
+                    "value": categoria
+                },
+                {
+                    "title": "Código:",
+                    "value": codigo
+                }
+            ]
         },
         {
-            "type": "TextBlock",
-            "text": "Proveedor: " ++ ((vars.proveedorActual default "N/A") as String),
-            "wrap": true
-        },
-        {
-            "type": "TextBlock",
-            "text": "Causa: " ++ ((vars.causaError default "Error desconocido") as String),
-            "wrap": true
+            "type": "Container",
+            "style": "emphasis",
+            "spacing": "Medium",
+            "items": [
+                {
+                    "type": "TextBlock",
+                    "text": "DETALLE DEL ERROR",
+                    "weight": "Bolder",
+                    "color": "Attention",
+                    "size": "Medium"
+                },
+                {
+                    "type": "TextBlock",
+                    "text": causaCorta,
+                    "wrap": true,
+                    "size": "Small"
+                }
+            ]
         }
     ]
-}]]></ee:set-payload>
+}
+]]></ee:set-payload>
 							</ee:message>
 						</ee:transform>
 						<try doc:name="Try" doc:id="e00edc7b-06cc-4847-9353-4c29eae9ab2d" >
@@ -491,13 +655,14 @@ output application/json
     doc:name="Enviar alerta Teams">
 
     <http:headers><![CDATA[#[{
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
+         "x-correlation-id": vars.correlationIdTrace
     }]]]></http:headers>
 
 </http:request>
 							<error-handler >
 								<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="e9a91e5f-4290-463c-9063-1137af3ad33d" >
-									<logger level="INFO" doc:name="Logger" doc:id="1f35d8e1-4f94-494d-801b-72862025603e" message="#['ERROR AL NOTIFICAR TEAMS: ' ++ error.description]"/>
+									<logger level="INFO" doc:name="Logger" doc:id="1f35d8e1-4f94-494d-801b-72862025603e" message="#[output application/json&#10;    ---&#10;    {&#10;        event: 'ERROR_NOTIFICACION_TEAMS',&#10;        idEjecucion: vars.idEjecucion,&#10;        correlationId: vars.correlationIdTrace,&#10;        proveedor: vars.proveedorActual,&#10;        causa: error.description&#10;    }]"/>
 								</on-error-continue>
 							</error-handler>
 						</try>
@@ -591,6 +756,7 @@ output application/json
 			<vm:content><![CDATA[#[payload]]]></vm:content>
 
 		</vm:publish>
+		<logger level="INFO" doc:name="Logger" doc:id="14181893-a5c7-42c1-85c7-9df7b5e3431b" message="#[output application/json&#10;    ---&#10;    {&#10;        event: 'CONCILIACION_ACEPTADA',&#10;        idEjecucion: vars.idEjecucion,&#10;        correlationId: vars.correlationIdTrace,&#10;        estado: 'ACEPTADA'&#10;    }]"/>
 		<ee:transform doc:name="Respuesta 202">
 			<ee:message>
 				<ee:set-payload><![CDATA[%dw 2.0
@@ -613,7 +779,7 @@ output application/java
 	</flow>
 	<flow name="procesar-pagina-flow">
 
-    <logger level="INFO" doc:name="Logger" doc:id="7499c970-3b74-4c59-82c6-ee3ed1c46d1a" message="#['PROVEEDOR: ' ++ (vars.proveedorActual as String) &#10;    ++ ' | ARCHIVO RECHAZOS: ' ++ (vars.nombreArchivoRechazos as String)]"/>
+    <logger level="INFO" doc:name="Logger" doc:id="7499c970-3b74-4c59-82c6-ee3ed1c46d1a" message="#[output application/json&#10;    ---&#10;    {&#10;        event: 'ARCHIVO_RECHAZOS',&#10;        idEjecucion: vars.idEjecucion,&#10;        correlationId: vars.correlationIdTrace,&#10;        proveedor: vars.proveedorActual,&#10;        archivo: vars.nombreArchivoRechazos,&#10;        pagina: vars.paginaActual&#10;    }]"/>
 		<ee:transform doc:name="Generar resultado de página">
         <ee:message>
             <ee:set-payload><![CDATA[
@@ -652,6 +818,7 @@ var rechazadas = vars.resultadoPagina.registrosRechazados default []
     idEjecucion: vars.idEjecucion,
     proveedor: vars.proveedorActual,
     tipoArchivo: "RECHAZOS",
+    numeroPagina: vars.paginaActual,
     nombreArchivo: vars.nombreArchivoRechazos,
     contenido:
         (if (!vars.rechazosIniciados)
@@ -670,16 +837,15 @@ var rechazadas = vars.resultadoPagina.registrosRechazados default []
 }]]></ee:set-payload>
             </ee:message>
         </ee:transform>
-				<http:request
-            config-ref="HTTP_Request_config_archivos"
-            method="POST"
-            path="${archivos.sapi.path}"
-            doc:name="Enviar rechazos" >
-					<http:headers ><![CDATA[#[{
-    "x-correlation-id": vars.correlationIdTrace
-}
-]]]></http:headers>
+				<until-successful maxRetries="${archivos.reintentos.max}" doc:name="Until Successful" doc:id="75f1b0b0-d9c3-4599-a12c-829345e478fd" millisBetweenRetries="${archivos.reintentos.esperaMs}">
+					<http:request config-ref="HTTP_Request_config_archivos" method="POST" path="${archivos.sapi.path}" doc:name="Enviar rechazos">
+					<http:headers><![CDATA[#[{
+    "x-correlation-id": vars.correlationIdTrace,
+    "client_id": p("secure::api.clientId"),
+    "client_secret": p("secure::api.clientSecret")
+}]]]></http:headers>
 				</http:request>
+				</until-successful>
 
         <set-variable variableName="rechazosIniciados" value="#[true]" doc:name="rechazosIniciados"/>
 
@@ -687,19 +853,6 @@ var rechazadas = vars.resultadoPagina.registrosRechazados default []
 </when>
 
 </choice>
-	
-
-			<set-variable variableName="totalLeidos"
-			    value="#[%dw 2.0&#10;        output application/java&#10;        ---&#10;        ((vars.totalLeidos default 0) as Number) +&#10;        (sizeOf(vars.respuestaPagina.data default []) as Number)]" doc:name="totalLeidos"/>
-			
-			<set-variable variableName="totalEscritos"
-			    value="#[%dw 2.0&#10;        output application/java&#10;        ---&#10;        ((vars.totalEscritos default 0) as Number) +&#10;        ((vars.resultadoPagina.escritos default 0) as Number)]" doc:name="totalEscritos"/>
-			
-			<set-variable variableName="totalRechazados"
-			    value="#[%dw 2.0&#10;        output application/java&#10;        ---&#10;        ((vars.totalRechazados default 0) as Number) +&#10;        ((vars.resultadoPagina.rechazados default 0) as Number)]" doc:name="totalRechazados"/>
-			
-			<set-variable variableName="totalImporte"
-			    value="#[%dw 2.0&#10;        output application/java&#10;        ---&#10;        ((vars.totalImporte default 0.0) as Number) +&#10;        ((vars.resultadoPagina.importeTotal default 0.0) as Number)]" doc:name="totalImporte"/>
 
     <ee:transform doc:name="Preparar bloque incremental">
         <ee:variables>
@@ -739,24 +892,51 @@ output application/json
     proveedor: vars.proveedorActual,
     tipoArchivo: "CONCILIACION",
     nombreArchivo: vars.nombreArchivo,
-    contenido: vars.contenidoBloque
+    contenido: vars.contenidoBloque,
+    numeroPagina: vars.paginaActual
 }
             ]]></ee:set-payload>
         </ee:message>
     </ee:transform>
 
-    <http:request
-        config-ref="HTTP_Request_config_archivos"
-        method="POST"
-        path="${archivos.sapi.path}"
-        doc:name="Enviar bloque de archivo" >
-			<http:headers ><![CDATA[#[{
-    "x-correlation-id": vars.correlationIdTrace
-}
-]]]></http:headers>
+    <logger level="INFO" doc:name="Logger" doc:id="e77ff95b-8090-41f5-a83b-70606fc18651" message="#[output application/json&#10;    ---&#10;    {&#10;        event: 'ENVIO_PAGINA_ARCHIVO',&#10;        idEjecucion: vars.idEjecucion,&#10;        correlationId: vars.correlationIdTrace,&#10;        proveedor: vars.proveedorActual,&#10;        pagina: vars.paginaActual,&#10;        operacion: vars.operacionArchivo&#10;    }]"/>
+		<until-successful maxRetries="${archivos.reintentos.max}" doc:name="Until Successful" doc:id="c17ec4e3-a886-4582-ac0f-a1d5537553a3" millisBetweenRetries="${archivos.reintentos.esperaMs}">
+			<http:request config-ref="HTTP_Request_config_archivos" method="POST" path="${archivos.sapi.path}" doc:name="Enviar bloque de archivo">
+			<http:headers><![CDATA[#[{
+    "x-correlation-id": vars.correlationIdTrace,
+    "client_id": p("secure::api.clientId"),
+    "client_secret": p("secure::api.clientSecret")
+}]]]></http:headers>
 		</http:request>
+		</until-successful>
 
-    <logger level="INFO"
+    <ee:transform doc:name="Transform Message" doc:id="ed60f9fd-f535-4df0-8290-ea120d5c658b">
+			<ee:message>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="totalLeidos"><![CDATA[%dw 2.0
+output application/java
+---
+((vars.totalLeidos default 0) as Number)
+    + sizeOf(vars.respuestaPagina.data default [])]]></ee:set-variable>
+				<ee:set-variable variableName="totalEscritos"><![CDATA[%dw 2.0
+output application/java
+---
+((vars.totalEscritos default 0) as Number)
+    + ((vars.resultadoPagina.escritos default 0) as Number)]]></ee:set-variable>
+				<ee:set-variable variableName="totalRechazados"><![CDATA[%dw 2.0
+output application/java
+---
+((vars.totalRechazados default 0) as Number)
+    + ((vars.resultadoPagina.rechazados default 0) as Number)]]></ee:set-variable>
+				<ee:set-variable variableName="totalImporte"><![CDATA[%dw 2.0
+output application/java
+---
+((vars.totalImporte default 0.0) as Number) +
+ ((vars.resultadoPagina.importeTotal default 0.0) as Number)]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO"
         doc:name="Página procesada"
         message="#[output application/json&#10;    ---&#10;    {&#10;        event: 'PAGINA_PROCESADA',&#10;        idEjecucion: vars.idEjecucion,&#10;        correlationId: vars.correlationIdTrace,&#10;        proveedor: vars.proveedorActual,&#10;        pagina: vars.paginaActual,&#10;        operacion: vars.operacionArchivo,&#10;        leidos: vars.totalLeidos,&#10;        escritos: vars.totalEscritos,&#10;        rechazados: vars.totalRechazados&#10;    }]" />
 

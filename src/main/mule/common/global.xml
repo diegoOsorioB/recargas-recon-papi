@@ -1,19 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<mule xmlns:secure-properties="http://www.mulesoft.org/schema/mule/secure-properties"
-	xmlns:vm="http://www.mulesoft.org/schema/mule/vm" xmlns:db="http://www.mulesoft.org/schema/mule/db"
-	xmlns:http="http://www.mulesoft.org/schema/mule/http"
-	xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="
+<mule xmlns:api-gateway="http://www.mulesoft.org/schema/mule/api-gateway"
+	xmlns:secure-properties="http://www.mulesoft.org/schema/mule/secure-properties" xmlns:vm="http://www.mulesoft.org/schema/mule/vm"
+	xmlns:db="http://www.mulesoft.org/schema/mule/db"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="
 http://www.mulesoft.org/schema/mule/vm http://www.mulesoft.org/schema/mule/vm/current/mule-vm.xsd http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
 http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
 http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd
-http://www.mulesoft.org/schema/mule/secure-properties http://www.mulesoft.org/schema/mule/secure-properties/current/mule-secure-properties.xsd">
+http://www.mulesoft.org/schema/mule/secure-properties http://www.mulesoft.org/schema/mule/secure-properties/current/mule-secure-properties.xsd
+http://www.mulesoft.org/schema/mule/api-gateway http://www.mulesoft.org/schema/mule/api-gateway/current/mule-api-gateway.xsd">
 	<configuration-properties doc:name="Configuration properties" doc:id="71fc29d2-3059-41bb-adfc-7269f0a9550f" file="config/${mule.env}-properties.yaml" />
 	<http:request-config name="HTTP_Request_config_transacciones" doc:name="HTTP Request config" doc:id="15b594cd-f18f-404f-99a4-c6fb9f203ca0" >
-		<http:request-connection host="${transacciones.sapi.host}" port="${transacciones.sapi.port}" />
+		<http:request-connection host="${transacciones.sapi.host}" port="${transacciones.sapi.port}" protocol="${transacciones.sapi.protocol}" />
 	</http:request-config>
 	<http:request-config name="HTTP_Request_config_archivos" doc:name="HTTP Request config" doc:id="b3f667ea-5fac-47b4-96dd-ddd00f043643" >
-		<http:request-connection host="${archivos.sapi.host}" port="${archivos.sapi.port}" />
+		<http:request-connection host="${archivos.sapi.host}" port="${archivos.sapi.port}" protocol="${archivos.sapi.protocol}" />
 	</http:request-config>
 	<db:config name="Database_Config" doc:name="Database Config" doc:id="d8688ec0-c1dc-487f-bab7-0ca46c8d4e69" >
 		<db:my-sql-connection host="${mysql.host}" port="${mysql.port}" user="${secure::mysql.user}" password="${secure::mysql.password}" database="${mysql.database}"/>
@@ -29,5 +30,6 @@ http://www.mulesoft.org/schema/mule/secure-properties http://www.mulesoft.org/sc
 	<http:request-config name="HTTP_Request_config_teams" doc:name="HTTP Request config" doc:id="9cefc77c-b24d-4bb7-8cb7-1447ac321df1" >
 		<http:request-connection host="${teams.webhook.host}" port="${teams.webhook.port}" protocol="HTTPS"/>
 	</http:request-config>
-	<secure-properties:config name="Secure_Properties_Config" doc:name="Secure Properties Config" doc:id="15dbde81-a8d3-4769-80ed-eb3370ce6be2" file="config/${mule.env}-secure-properties.yaml" key="${mule.key}" />
+	<secure-properties:config name="Secure_Properties_Config" doc:name="Secure Properties Config" doc:id="15dbde81-a8d3-4769-80ed-eb3370ce6be2" file="secure_config/${mule.env}-secure-properties.yaml" key="${mule.key}" />
+	<api-gateway:autodiscovery apiId="${api.id}" ignoreBasePath="true" doc:name="API Autodiscovery" doc:id="156fd671-3e2c-4b6d-b659-ca93bbf5c75b" flowRef="recargas-recon-papi-main" />
 </mule>
