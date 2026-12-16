@@ -93,7 +93,7 @@ Para probar trazabilidad:
 Desde la carpeta raíz del proyecto:
 
 ```bash
-mvn clean test
+mvn clean test "-Dmule.env=local" "-Dmule.key={key}"
 ```
 
 Para ejecutar sin limpiar:
