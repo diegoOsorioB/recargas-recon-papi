@@ -96,11 +96,6 @@ Desde la carpeta raíz del proyecto:
 mvn clean test "-Dmule.env=local" "-Dmule.key={key}"
 ```
 
-Para ejecutar sin limpiar:
-
-```bash
-mvn test
-```
 
 Ejecutar con el JDK 17 configurado. Si Maven no encuentra el runtime o los plugins, revisar la configuración Maven y los repositorios de Anypoint/MuleSoft.
 
